@@ -178,6 +178,16 @@
           "__enabled": true
         },
         {
+          "__type": "HandController",
+          "__guid": "16344905-98c0-4e1b-93cd-61170732af51",
+          "__enabled": true
+        },
+        {
+          "__type": "Holster",
+          "__guid": "0ec83f68-d973-4d47-b69f-a95c7db24c17",
+          "__enabled": true
+        },
+        {
           "__type": "Walking",
           "__guid": "8c1fe844-37e2-498b-b8fd-273336c77bab",
           "__enabled": true

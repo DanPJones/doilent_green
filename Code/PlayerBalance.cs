@@ -40,7 +40,7 @@ public sealed class PlayerBalance : Component
         strike = Max( strike, Abs( approach.Dot( normal ) ) );
     }
 
-    public void Step( PlayerBody rig, float height, bool supported, float targetHeight )
+    public void Step( PlayerBody rig, float height, bool supported, float targetHeight, float lowered )
     {
         float impact = strike;
         strike = 0;
@@ -78,7 +78,8 @@ public sealed class PlayerBalance : Component
         }
         caught = Max( 0, caught + Time.Delta * (snag ? 1 : -0.5f) );
         float upright = rig.Chest.WorldRotation.Up.z;
-        bool collapsing = upright < Cos( FallAngle * PI / 180 ) || (supported && height < 19);
+        float collapseHeight = Max( 10, 19 - lowered * .6f );
+        bool collapsing = upright < Cos( FallAngle * PI / 180 ) || (supported && height < collapseHeight);
         bool tripped = impact > TripSpeed || shock > FallThreshold || caught > .2f;
         if ( elapsed > 1 && (tripped || collapsing || teeter > 0) )
         {
@@ -90,7 +91,7 @@ public sealed class PlayerBalance : Component
                 FallDirection = (momentum.Length > 25 ? momentum : approach).Normal;
             }
             teeter += Time.Delta;
-            if ( (collapsing && starting) || upright < .3f || height < 19 || !supported || teeter >= TeeterTime )
+            if ( (collapsing && starting) || upright < .3f || height < collapseHeight || !supported || teeter >= TeeterTime )
             {
                 Down = true;
                 teeter = settled = Tipping = elapsed = caught = Control = 0;
@@ -111,7 +112,7 @@ public sealed class PlayerBalance : Component
         // A finite spring supports the total mass through the pelvis.
         // During get-up the same spring lifts the still-connected limbs.
         float k = BalanceStrength;
-        float assist = height < 25 ? 800 : 410;
+        float assist = height < 25 - lowered ? 800 : 410;
         float lift = assist + (targetHeight - height) * k * k - 2 * Damping * k * v.z;
         // Share the existing support with the ribcage to counter the weight
         // of the arms ahead of the spine without locking the waist.

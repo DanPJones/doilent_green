@@ -1,15 +1,64 @@
 # Movement lab
 
-Open player_prototype.sbproj and play scenes/basic_example.scene. Click the viewport, move with WASD and look with the mouse. You start in first person. Press C to cycle through first person, rear view and front-left view. Hold Shift while moving forward or diagonally forward to sprint. Combined input is limited to one movement direction at full speed. R delivers a test impulse to the chest. The Physical Walker object builds its body when play begins.
+Open player_prototype.sbproj and play scenes/basic_example.scene. Click the viewport, move with WASD and look with the mouse. You start in first person. Press C to cycle through first person, rear view and front-left view. Hold Shift while moving forward or diagonally forward to sprint. Combined input is limited to one movement direction at full speed. G delivers a test impulse to the chest. The Physical Walker object builds its body when play begins.
 
 The First Person Fov setting on Walking defaults to 96 degrees horizontally. During a fall the camera follows the physical head, including roll. The two third-person views retain the scene camera settings.
+
+## Hand control
+
+Start a fresh Play session in basic_example. Physical Walker has the required components. Walking > Spawn Interaction Samples creates two worktables and props at fixed lab coordinates. The original table is ahead on the right. The flashlight workbench is ahead on the left. Disable this for other scenes.
+
+- Hold F (RightArm) for the right hand or Q (LeftArm) for the left. The last key pressed wins. Release it to resume the other held key. Move up to lift the resting arm into view. Move down to look toward the belt. The head follows outward mouse movement near the edges. Stop moving to hold the view.
+- Scroll forward to extend or back to retract. This overrides surface assistance until the next F press. WASD remains active. Hold Ctrl (Duck) to lower the body. Leave room to stand.
+- Hold F to reach and hold RMB to grip. Keep RMB held when releasing F to carry. Release RMB to drop.
+- With the left hand, hold Q and click LMB once to grip. Release Q and LMB in either order to carry. Hold Q again to reposition, then click LMB to drop. A miss needs another click.
+- Outside left control, a fresh LMB press performs the right object's primary action even while the left hand carries something. Switching hands never reuses a held click. R is unassigned.
+- For the orange hip block, steer down and slightly right and retract a couple of wheel steps if needed. Grip, then pull down to draw. Releasing F or RMB before full extraction returns it. To store the free block, bring it to the opening and push the mouse up. Release F after seating. Releasing F during insertion resumes carrying, while releasing RMB midway drops it.
+- Releasing the last hand key returns the view by default. Any new look input interrupts the return. C cycles debug cameras outside hand control. The reach controls are designed for first person.
+
+### Trying both hands
+
+Face forward at the left workbench, with the yellow flashlight on your right and the small red battery on your left. Stand close enough to reach the near edge. Hold F and grip the flashlight with RMB. Release F and keep RMB held throughout. The left arm should support the front. Hold Q, move left and down toward the battery, then click LMB once. Bring the battery up and right toward the back of the flashlight and scroll back to retract. Once it seats, release Q to resume support. To remove the cell, click it again while holding Q and pull clear before bringing it back. The flashlight is a mechanical sample only.
+
+The long green case and carton also accept automatic support. A separate left-hand grip always takes priority. A supporting arm follows the object with its own joint targets and cannot steer it. The wrist is rigid, so secondary angles bias forearm twist within 28 degrees. Unreachable targets may leave a gap.
+
+### Tuning on Physical Walker
+
+Enable Hand Controller > Show Debug to see the virtual cursor (+), inner dead zone and midway transition guide. Green marks palms and nearby grab surfaces. Blue marks secondary targets. A cyan sphere around a socket shows attachment tolerance. The header shows the active arm, both grips and LMB ownership. Cyan marks the requested reach and empty opening. Yellow marks the preferred grip and the grab radius around the palm. Read the reach, follow gains, grip and slot state at top left. The cursor tracks intent independently of the projected palm.
+
+| Inspector controls | Effect |
+| --- | --- |
+| Right Grip / Left Grip | Hold releases on button up. Toggle releases on the next click in manual control. The right hand defaults to Hold and the left to Toggle. |
+| Left Strength / Left Damping | Left palm tracking force and velocity damping. |
+| Left Min Reach / Left Max Reach | Left shoulder-to-palm limits. |
+| Support Speed / Override Speed | Higher values shorten the transition to support or manual control. |
+| Horizontal / Vertical Sensitivity | Arm sweep and lift per unit of mouse look. These also change how quickly the cursor reaches the edge. |
+| Min / Max Reach, Scroll Sensitivity | Shoulder-to-palm distance limits and units per wheel step. The two links total 26.4 units. |
+| Depth Assist | Bias toward nearby surfaces along the shoulder ray. Zero disables it. |
+| Follow Strength, Hand Damping | Palm correction and resistance to relative velocity. Reduce strength if the hand shoves props too hard. |
+| Blend Speed, Grab Distance | Higher values shorten the pose transition or increase the allowed gap between palm and object surface, respectively. |
+| Horizontal / Vertical Dead Zone | Fraction of the half view reserved for fine movements. Increase for a steadier view. |
+| Horizontal / Vertical Follow, Follow Exponent | Edge turn gain and curve. Higher exponents delay most turning until nearer the edge. |
+| Max Follow Speed, Camera Smoothing | Turn cap in degrees per second and gain smoothing time in seconds. Smoothing stops with input. |
+| Max Head Pitch / Yaw | Vertical look limit and side turn relative to body. |
+| Return Camera, Return Speed | Disable to retain the exit view. Higher speed recentres faster. |
+| Walking > Crouch Depth, Crouch Transition | Pelvis lowering in units and fraction of a full crouch per second. |
+| Crouch Speed, Crouch Lean | Movement cap and extra forward torso pitch in degrees. |
+
+Holster controls Offset, Rotation Offset and Draw Offset relative to the pelvis. Mouse Travel is the amount of vertical look input needed at unit Extraction Sensitivity. A higher sensitivity shortens the gesture. Retention increases resistance near the lip. Insertion Radius sets how close the grip must be. Alignment Assist blends the entry pose into the path. Extracted and Stored events fire on completion only.
+
+Leave Holster Item empty for the nonfunctional orange block or assign a Grabbable with a Rigidbody, Collider and visible mesh. Use a unit-scale root with the collider on the root and any mesh scaling on a child. Grip Offset and Grip Angles are local to the item. Forward Position locates the palm relative to the shoulder in view coordinates. Forward Rotation offsets the grip from the view. The attached item has collisions disabled while the physical arm stays active. Dropping restores physics and transfers the arm’s point velocity and spin.
+
+For two-handed items, enable Grabbable > Automatic Support and set Secondary Offset and Secondary Angles in item-local coordinates. Forward Position mirrors sideways for a left-hand carry. For attachments add Item Socket on the receiving Grabbable and match its Accepts text to the part's Connector. Offset and Orientation set the installed local pose. Tolerance defaults to 6 units measured from the part origin. The receiver must be in the right hand and the part manually held in the left.
+
+For contextual behavior derive from Grabbable and override Action. Primary uses Attack1, Auxiliary1 and Auxiliary2 use SlotPrev and SlotNext, and Adjust carries the signed wheel delta outside manual control. Button events report Pressed, Held and Released. Clean up persistent actions on release of the grip as well. A constrained control can derive directly from HandInteractable and supply its own grab and release behavior. HandInteractable.Owner now identifies the individual PhysicalHand.
 
 ## Try it
 
 - From spawn, strafe right at full speed into the low block. Try a glancing approach, too. A fast, square shin strike can cause a tumble.
 - Push the 5, 30 and 140 kg cubes. Light props can move out of the way without triggering the leg strike rule.
 - Take the stairs up and the ramp down. Reverse direction on the open floor.
-- Press R on clear ground. Once the pelvis slows and ground is within reach, the balance spring lifts the same rig back up.
+- Press G on clear ground. Once the pelvis slows and ground is within reach, the balance spring lifts the same rig back up.
 
 ## Tuning the walk
 
@@ -22,7 +71,7 @@ Select Physical Walker and open Walking. Use C twice for a front-left view. Chan
 
 ## Falls
 
-Press R to test a shove. Player Balance → Teeter Time (0.34 seconds) controls the arms-out reaction before a fall. A severe tilt or loss of ground support during the reaction releases the ragdoll early. Recovery Delay (1.65 seconds) is the earliest get-up time. The head, chest and hips must also settle.
+Press G to test a shove. Player Balance → Teeter Time (0.34 seconds) controls the arms-out reaction before a fall. A severe tilt or loss of ground support during the reaction releases the ragdoll early. Recovery Delay (1.65 seconds) is the earliest get-up time. The head, chest and hips must also settle.
 
 Player Body → Falls → Fall Gravity (0.76) affects the character during a fall and while unsupported. Ragdoll Drag (0.25) scales angular damping, surface friction and ball joint friction while down. Lower values let the body slide and tumble farther.
 
