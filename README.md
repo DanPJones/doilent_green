@@ -112,5 +112,3 @@ WalkerOutfit.cs describes the fitted outfit in local coordinates. Tailor.cs join
 ## Limits
 
 This is a local assisted active ragdoll. The balance spring shares lift between the pelvis and ribcage using a ground trace and the torso and pelvis receive propulsion directly. Feet can slide, particularly when changing direction. Footsteps.cs anchors the stance ankle in world space, samples the ground for the next step and solves the knee angle from the leg lengths. The foot drives are force-limited so contacts can still interrupt the stride. Step Height adjusts the swing arc. Backward walking is slower to give the trailing foot time to clear obstacles. A fall switches off the drives and support. Tight spaces can interfere with getting up. Network ownership and replication are untested.
-
-
