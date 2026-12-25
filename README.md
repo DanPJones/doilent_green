@@ -6,6 +6,10 @@ Hold Space to bend your knees, then release to jump. A tap gives a short hop. Wa
 
 The First Person Fov setting on Walking defaults to 112 degrees horizontally. During a fall the camera follows the physical head, including roll. The two third-person views retain the scene camera settings.
 
+## Driving circuit
+
+Turn around at spawn and follow the asphalt through the rear gate. Turn left at the chevrons for the checkered start line and long straight, or right for the chicane. The 440-unit-wide loop is about 980 metres around. RoadCircuit on Movement Lab builds the course when Play starts. Each instance generates the same scenery locally. Asphalt and grass share a flat physics surface. The four-unit curbs and tree trunks have collision.
+
 ## Hand control
 
 Start a fresh Play session in basic_example. Physical Walker has the required components. Walking > Spawn Interaction Samples creates two worktables and props at fixed lab coordinates. The original table is ahead on the right. The flashlight workbench is ahead on the left. Disable this for other scenes.

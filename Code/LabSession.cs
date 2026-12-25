@@ -1,27 +1,30 @@
 using Sandbox;
 using Sandbox.Network;
 
-// Two-seat listen server. Only the host runs joints, contacts and grip arbitration.
+// The host owns physics. Seats stay stable so a transferred item keeps its
+// original replication slot even when its first owner disconnects.
 public sealed class LabSession : Component
 {
-    Walking host, guest;
-    Connection peer;
-    readonly List<GameObject> nodes = new();
-    PlayerBody localView;
+    const int Capacity = 8;
+    sealed class Seat
+    {
+        public Walking Player;
+        public Connection Peer;
+        public float LastInput;
+        public bool Ready;
+    }
+
+    readonly List<Seat> seats = new();
+    readonly Dictionary<Connection, Seat> guests = new();
     bool spawned;
-    float lastInput;
-    int sequence, received;
-    Transform[] latest;
-    Transform camera;
-    bool external;
-    float fov, originalFov, originalNear;
+    int sequence;
 
     public static void StartHost( Walking walker )
     {
         var session = new GameObject( true, "Movement lab session" ).Components.Create<LabSession>();
-        session.host = walker;
+        session.seats.Add( new Seat { Player = walker } );
         if ( !Networking.IsActive && !Networking.IsConnecting )
-            Networking.CreateLobby( new LobbyConfig { Hidden = true, MaxPlayers = 2,
+            Networking.CreateLobby( new LobbyConfig { Hidden = true, MaxPlayers = Capacity,
                 Privacy = LobbyPrivacy.Private, DestroyWhenHostLeaves = true } );
     }
 
@@ -33,7 +36,7 @@ public sealed class LabSession : Component
             SendControls( WalkerInput.Read() );
             return;
         }
-        if ( !host.IsValid() ) return;
+        if ( seats.Count == 0 ) return;
         if ( !spawned )
         {
             GameObject.NetworkSpawn();
@@ -42,84 +45,146 @@ public sealed class LabSession : Component
                 if ( body.GameObject.Parent?.Name == "Movement Lab" )
                     body.GameObject.NetworkSpawn();
         }
-        var connection = Connection.All.FirstOrDefault( c => c != Connection.Local && c.IsActive );
-        if ( connection != peer )
+        foreach ( var seat in seats )
         {
-            if ( guest.IsValid() )
+            if ( seat.Peer == null ) continue;
+            if ( !seat.Peer.IsActive || !Connection.All.Contains( seat.Peer ) )
             {
-                guest.Hand.Interrupt();
-                guest.ClearInput();
-                guest.GameObject.Enabled = false;
+                guests.Remove( seat.Peer );
+                seat.Peer = null;
+                seat.Player.Hand.Interrupt();
+                seat.Player.ClearInput();
+                seat.Player.GameObject.Enabled = false;
             }
-            peer = connection;
-            if ( peer == null ) return;
-            if ( !guest.IsValid() ) CreateGuest();
-            else guest.GameObject.Enabled = true;
-            Log.Info( "Movement lab: second player connected" );
+            else if ( Time.Now - seat.LastInput > .5f && seat.Ready )
+                seat.Player.ClearInput();
         }
-        if ( peer != null && Time.Now - lastInput > .5f && guest.Rig.Hips.IsValid() )
-            guest.ClearInput();
+        foreach ( var peer in Connection.All )
+        {
+            if ( peer == Connection.Local || !peer.IsActive || guests.ContainsKey( peer ) ) continue;
+            var seat = seats.Skip( 1 ).FirstOrDefault( s => s.Peer == null );
+            if ( seat == null )
+            {
+                if ( seats.Count >= Capacity ) break;
+                seat = new Seat { Player = CreateGuest( seats.Count ) };
+                seats.Add( seat );
+            }
+            seat.Peer = peer;
+            seat.LastInput = Time.Now;
+            guests.Add( peer, seat );
+            seat.Player.GameObject.Enabled = true;
+            Log.Info( $"Movement lab: {guests.Count + 1}/{Capacity} players" );
+        }
     }
 
-    void CreateGuest()
+    Walking CreateGuest( int index )
     {
-        var root = new GameObject( false, "Second walker" )
+        int row = (index - 1) / 2;
+        var root = new GameObject( false, $"Walker {index + 1}" )
         {
             NetworkMode = NetworkMode.Never,
-            WorldPosition = new Vector3( -64, 36, 0 )
+            WorldPosition = new Vector3( -64 - 56 * row, index % 2 == 1 ? 36 : -36, 0 )
         };
-        guest = root.Components.Create<Walking>();
+        var guest = root.Components.Create<Walking>();
         guest.Guest = true;
         guest.SpawnInteractionSamples = false;
-        root.Enabled = true;
+        return guest;
     }
 
     // Reliable input preserves short grip presses and mouse deltas.
     [Rpc.Host( NetFlags.Reliable )]
     void SendControls( WalkerInput input )
     {
-        if ( peer == null || Rpc.Caller != peer || !guest.IsValid() || guest.Hand.Right == null ) return;
+        if ( !guests.TryGetValue( Rpc.Caller, out var seat ) || !seat.Ready ) return;
         if ( !float.IsFinite( input.Look.pitch ) || !float.IsFinite( input.Look.yaw )
             || !float.IsFinite( input.Move.Length ) || !float.IsFinite( input.Wheel ) ) return;
         input.Look.roll = 0;
-        lastInput = Time.Now;
-        guest.ApplyInput( input );
+        seat.LastInput = Time.Now;
+        seat.Player.ApplyInput( input );
     }
 
     protected override void OnFixedUpdate()
     {
-        if ( !Networking.IsHost || peer == null || !guest.IsValid() || guest.Nodes.Count == 0 ) return;
-        if ( nodes.Count == 0 )
+        if ( !Networking.IsHost || guests.Count == 0 ) return;
+        sequence++;
+        for ( int i = 0; i < seats.Count; i++ )
         {
-            // Only simulated bodies need grip points, never the client replicas.
-            host.Rig.EnablePlayerGrabs();
-            guest.Rig.EnablePlayerGrabs();
-            nodes.AddRange( host.Nodes );
-            nodes.AddRange( guest.Nodes );
-            nodes.AddRange( host.Samples );
+            var seat = seats[i];
+            var player = seat.Player;
+            if ( player.Nodes.Count == 0 ) continue;
+            if ( !seat.Ready )
+            {
+                player.Rig.EnablePlayerGrabs();
+                seat.Ready = true;
+            }
+
+            // One small packet per walker, independent of lobby size.
+            int visible = 0;
+            for ( int j = 0; j < player.Nodes.Count; j++ )
+                if ( player.Nodes[j].Active ) visible |= 1 << j;
+            Present( sequence, i, Snapshot( player.Nodes ), visible );
+            if ( seat.Peer == null ) continue;
+            using ( Rpc.FilterInclude( seat.Peer ) )
+                SetView( sequence, i, player.CameraPose(), player.ExternalView, player.FirstPersonFov );
         }
+        var samples = seats[0].Player.Samples;
+        if ( samples.Count > 0 ) Present( sequence, -1, Snapshot( samples ), -1 );
+    }
+
+    static Transform[] Snapshot( List<GameObject> nodes )
+    {
         var poses = new Transform[nodes.Count];
         for ( int i = 0; i < nodes.Count; ++i ) poses[i] = nodes[i].WorldTransform;
-        Present( ++sequence, poses, guest.CameraPose(), guest.ExternalView, guest.FirstPersonFov, host.SpawnInteractionSamples );
+        return poses;
+    }
+
+    sealed class Replica
+    {
+        public readonly List<GameObject> Nodes = new();
+        public PlayerBody Rig;
+        public int Tick;
+        public Transform[] Poses;
+    }
+
+    readonly Dictionary<int, Replica> replicas = new();
+    int viewTick, localSeat = -1;
+    Transform camera;
+    bool external;
+    float fov, originalFov, originalNear;
+
+    [Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+    void Present( int tick, int index, Transform[] poses, int visible )
+    {
+        if ( Networking.IsHost ) return;
+        if ( !replicas.TryGetValue( index, out var replica ) )
+        {
+            replica = new Replica();
+            if ( index < 0 ) replica.Nodes.AddRange( InteractionSamples.Build() );
+            else replica.Rig = WalkerView.Build( replica.Nodes );
+            WalkerView.MakeVisual( replica.Nodes );
+            replicas.Add( index, replica );
+        }
+        if ( tick <= replica.Tick || poses.Length != replica.Nodes.Count ) return;
+        replica.Tick = tick;
+        replica.Poses = poses;
+        for ( int i = 0; i < poses.Length; ++i )
+        {
+            bool enabled = (visible & (1 << i)) != 0;
+            if ( replica.Nodes[i].Enabled != enabled ) replica.Nodes[i].Enabled = enabled;
+        }
     }
 
     [Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-    void Present( int tick, Transform[] poses, Transform eyes, bool thirdPerson, float firstFov, bool samples )
+    void SetView( int tick, int index, Transform eyes, bool thirdPerson, float firstFov )
     {
-        if ( Networking.IsHost || tick <= received ) return;
-        if ( nodes.Count == 0 )
+        if ( Networking.IsHost || tick <= viewTick ) return;
+        if ( localSeat < 0 )
         {
-            WalkerView.Build( nodes );
-            localView = WalkerView.Build( nodes );
-            if ( samples ) nodes.AddRange( InteractionSamples.Build() );
-            WalkerView.MakeVisual( nodes );
             originalFov = Scene.Camera.FieldOfView;
             originalNear = Scene.Camera.ZNear;
-            Log.Info( $"Movement lab: {nodes.Count} shared transforms, received {poses.Length}" );
         }
-        if ( poses.Length != nodes.Count ) return;
-        received = tick;
-        latest = poses;
+        viewTick = tick;
+        localSeat = index;
         camera = eyes;
         external = thirdPerson;
         fov = firstFov;
@@ -127,10 +192,14 @@ public sealed class LabSession : Component
 
     protected override void OnPreRender()
     {
-        if ( latest == null || !localView.IsValid() ) return;
-        for ( int i = 0; i < nodes.Count; ++i )
-            nodes[i].WorldTransform = latest[i];
-        foreach ( var mesh in localView.Head.GetComponentsInChildren<ModelRenderer>() )
+        foreach ( var replica in replicas.Values )
+        {
+            if ( replica.Poses == null ) continue;
+            for ( int i = 0; i < replica.Nodes.Count; ++i )
+                replica.Nodes[i].WorldTransform = replica.Poses[i];
+        }
+        if ( localSeat < 0 || !replicas.TryGetValue( localSeat, out var local ) ) return;
+        foreach ( var mesh in local.Rig.Head.GetComponentsInChildren<ModelRenderer>() )
             mesh.RenderType = external ? ModelRenderer.ShadowRenderType.On : ModelRenderer.ShadowRenderType.ShadowsOnly;
         Scene.Camera.FieldOfView = external ? originalFov : fov;
         Scene.Camera.ZNear = external ? originalNear : 1;

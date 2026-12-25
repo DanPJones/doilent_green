@@ -210,7 +210,13 @@
       "NetworkOrphaned": 0,
       "NetworkTransmit": true,
       "OwnerTransfer": 1,
-      "Components": [],
+      "Components": [
+        {
+          "__type": "RoadCircuit",
+          "__guid": "07eab7ca-a669-41c2-a123-721c5d61670e",
+          "__enabled": true
+        }
+      ],
       "Children": [
         {
           "__guid": "deeded20-5d75-4228-8bd3-5abde428936e",
@@ -408,8 +414,8 @@
           "__guid": "27d2a7f7-518b-4628-ab20-8cce4dc16ac8",
           "__version": 2,
           "Flags": 0,
-          "Name": "Wall",
-          "Position": "-500,0,60",
+          "Name": "Gate south",
+          "Position": "-500,-380,60",
           "Rotation": "0,0,0,1",
           "Scale": "1,1,1",
           "Tags": "",
@@ -441,7 +447,7 @@
               "OnTriggerEnter": null,
               "OnTriggerExit": null,
               "RollingResistance": null,
-              "Scale": "12,1000,120",
+              "Scale": "12,240,120",
               "Static": false,
               "Surface": null,
               "SurfaceVelocity": "0,0,0"
@@ -455,7 +461,7 @@
               "Name": "Mesh",
               "Position": "0,0,0",
               "Rotation": "0,0,0,1",
-              "Scale": "0.239999995,20,2.4000001",
+              "Scale": "0.239999995,4.8,2.4000001",
               "Tags": "",
               "Enabled": true,
               "NetworkMode": 2,
@@ -467,6 +473,102 @@
                 {
                   "__type": "Sandbox.ModelRenderer",
                   "__guid": "cab76156-d0fb-4a55-bf13-be1c9f6dab26",
+                  "__enabled": true,
+                  "Flags": 0,
+                  "BodyGroups": 18446744073709551615,
+                  "CreateAttachments": false,
+                  "LightmapOffset": null,
+                  "LodOverride": null,
+                  "MaterialGroup": null,
+                  "MaterialOverride": null,
+                  "Materials": null,
+                  "Model": {
+                    "Id": "8a84e5a0-01f8-0000-f0db-b088f8010000",
+                    "Path": "models/dev/box.vmdl"
+                  },
+                  "OnComponentDestroy": null,
+                  "OnComponentDisabled": null,
+                  "OnComponentEnabled": null,
+                  "OnComponentFixedUpdate": null,
+                  "OnComponentStart": null,
+                  "OnComponentUpdate": null,
+                  "RenderOptions": {
+                    "GameLayer": true,
+                    "OverlayLayer": false,
+                    "BloomLayer": false,
+                    "AfterUILayer": false
+                  },
+                  "RenderType": "On",
+                  "Tint": "0.67,0.72,0.76,1"
+                }
+              ],
+              "Children": []
+            }
+          ]
+        },
+        {
+          "__guid": "455843a6-8c1f-4356-9f4e-67e8c0ad7e29",
+          "__version": 2,
+          "Flags": 0,
+          "Name": "Gate north",
+          "Position": "-500,380,60",
+          "Rotation": "0,0,0,1",
+          "Scale": "1,1,1",
+          "Tags": "",
+          "Enabled": true,
+          "NetworkMode": 2,
+          "NetworkFlags": 0,
+          "NetworkOrphaned": 0,
+          "NetworkTransmit": true,
+          "OwnerTransfer": 1,
+          "Components": [
+            {
+              "__type": "Sandbox.BoxCollider",
+              "__guid": "1846072d-ce77-4e1c-b6af-9d8a54fb4a78",
+              "__enabled": true,
+              "Flags": 0,
+              "Center": "0,0,0",
+              "ColliderFlags": 0,
+              "Elasticity": null,
+              "Friction": null,
+              "IsTrigger": false,
+              "OnComponentDestroy": null,
+              "OnComponentDisabled": null,
+              "OnComponentEnabled": null,
+              "OnComponentFixedUpdate": null,
+              "OnComponentStart": null,
+              "OnComponentUpdate": null,
+              "OnObjectTriggerEnter": null,
+              "OnObjectTriggerExit": null,
+              "OnTriggerEnter": null,
+              "OnTriggerExit": null,
+              "RollingResistance": null,
+              "Scale": "12,240,120",
+              "Static": false,
+              "Surface": null,
+              "SurfaceVelocity": "0,0,0"
+            }
+          ],
+          "Children": [
+            {
+              "__guid": "6ea7cfbe-f2c9-479c-ab98-d663f910d079",
+              "__version": 2,
+              "Flags": 0,
+              "Name": "Mesh",
+              "Position": "0,0,0",
+              "Rotation": "0,0,0,1",
+              "Scale": "0.239999995,4.8,2.4000001",
+              "Tags": "",
+              "Enabled": true,
+              "NetworkMode": 2,
+              "NetworkFlags": 0,
+              "NetworkOrphaned": 0,
+              "NetworkTransmit": true,
+              "OwnerTransfer": 1,
+              "Components": [
+                {
+                  "__type": "Sandbox.ModelRenderer",
+                  "__guid": "70b69814-7777-4949-be2d-086c4977c7bd",
                   "__enabled": true,
                   "Flags": 0,
                   "BodyGroups": 18446744073709551615,
