@@ -1,0 +1,11 @@
+{
+  "UI": false,
+  "Volume": "0.54",
+  "Pitch": "1",
+  "Decibels": 70,
+  "Sounds": [
+    "sounds/harbor_slide_release.vsnd"
+  ],
+  "DistanceAttenuation": true,
+  "Distance": 1200
+}

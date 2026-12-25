@@ -14,6 +14,14 @@ public abstract class HandInteractable : Component
     // Fixed controls can keep a precise handle even when their parent is large.
     public virtual Vector3 ClosestGrabPoint( Vector3 palm ) => GripPoint;
 
+    // Constrained controls can consume motion and release when manual control ends.
+    // Optional world-space direction for the elbow when gripping a fixed control.
+    public virtual Rotation? WristRotation => null;
+    public virtual Vector3 ElbowDirection => Vector3.Zero;
+    public virtual bool RequiresHeldButton => false;
+    public virtual bool KeepGrip( PhysicalHand hand, bool manual ) => true;
+    public virtual bool MoveGrip( Angles look, float wheel ) => false;
+
     public virtual bool CanGrip( PhysicalHand hand ) => true;
 
     public bool TryGrip( PhysicalHand hand )
@@ -37,5 +45,6 @@ public abstract class HandInteractable : Component
 
     protected abstract void OnGrab( PhysicalHand hand );
     protected abstract void OnRelease( PhysicalHand hand );
+    public virtual string ActionLabel( HandAction action ) => GameObject.Name;
     public virtual void Action( HandAction action, HandPhase phase, float value ) { }
 }

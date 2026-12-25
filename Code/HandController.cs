@@ -62,18 +62,16 @@ public sealed class HandController : Component
         rightView = leftView = rig.Chest.WorldRotation;
     }
 
-    public void ReadInput( bool allowed, Angles look, Angles view, float headYaw )
+    public void ReadInput( bool allowed, WalkerInput input, Angles view, float headYaw )
     {
         if ( !allowed ) { Interrupt(); return; }
-        Route( Input.Down( "RightArm" ), Input.Down( "LeftArm" ),
-            Input.Down( "Attack2" ), Input.Pressed( "Attack2" ),
-            Input.Down( "Attack1" ), Input.Pressed( "Attack1" ),
-            look, view, headYaw, Input.MouseWheel.y );
-        if ( Manual == Left ) return;
-        Right.Forward( "SlotPrev", HandAction.Auxiliary1 );
-        Right.Forward( "SlotNext", HandAction.Auxiliary2 );
-        if ( !Controlling && Holding && Input.MouseWheel.y != 0 )
-            Right.Held.Action( HandAction.Adjust, HandPhase.Held, Input.MouseWheel.y );
+        Route( input.RightArm, input.LeftArm, input.RightDown, input.RightPress,
+            input.LeftDown, input.LeftPress, input.Look, view, headYaw, input.Wheel );
+        var recipient = Right.Holding ? Right : Left;
+        recipient.Forward( "AuxiliaryAction1", HandAction.Auxiliary1, input.Aux1 );
+        recipient.Forward( "AuxiliaryAction2", HandAction.Auxiliary2, input.Aux2 );
+        if ( !Controlling && Holding && input.Wheel != 0 )
+            Right.Held.Action( HandAction.Adjust, HandPhase.Held, input.Wheel );
     }
 
     internal void Route( bool rightKey, bool leftKey, bool rmb, bool rightPress, bool down, bool press,
@@ -143,7 +141,8 @@ public sealed class HandController : Component
         string right = Holding ? $"holding {Right.Held.GameObject.Name}" : "empty";
         string left = Left.Holding ? $"holding {Left.Held.GameObject.Name}" : Left.Supporting ? "supporting" : "empty";
         DebugOverlay.ScreenText( new Vector2( 28, 82 ), $"Right {right} ({RightGrip}) | Left {left} ({LeftGrip})", 17 );
-        if ( slot.State == Holster.SlotState.Empty && slot.Item.IsValid() )
-            DebugOverlay.Sphere( new Sphere( slot.Opening, slot.InsertionRadius ), Color.Cyan, overlay: true );
+        foreach ( var pocket in slot.Slots )
+            if ( pocket.IsValid() && pocket.State == Holster.SlotState.Empty )
+                DebugOverlay.Sphere( new Sphere( pocket.Opening, pocket.InsertionRadius ), Color.Cyan, overlay: true );
     }
 }

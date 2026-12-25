@@ -28,6 +28,7 @@ public sealed class PlayerBody : Component
     public sealed class BodySide
     {
         public int Side;
+        public GameObject Wrist;
         public Rigidbody Thigh, Shin, Foot, Arm, Forearm;
     }
 
@@ -75,8 +76,26 @@ public sealed class PlayerBody : Component
             if ( filter.IsValid() ) filter.Remove();
     }
 
-    public void Build()
+    internal IEnumerable<GameObject> Segments => parts.Select( p => p.GameObject );
+    [Property, Group( "Player grabs" ), Range( 1000, 12000 )] public float GripForceLimit { get; set; } = 6500;
+    [Property, Group( "Player grabs" ), Range( 9, 28 )] public float GripBreakDistance { get; set; } = 15;
+
+    internal void EnablePlayerGrabs()
     {
+        foreach ( var segment in parts )
+        {
+            if ( segment.GetComponent<BodyGrip>().IsValid() ) continue;
+            var grip = segment.GameObject.Components.Create<BodyGrip>();
+            grip.Rig = this;
+            grip.Segment = segment;
+            grip.Shape = segment.GetComponent<BoxCollider>();
+        }
+    }
+
+    bool visualOnly;
+    public void Build( bool replica = false )
+    {
+        visualOnly = replica;
         Hips = Box( "Pelvis", new( 0, 0, 35 ), new( 8.8f, 12.6f, 8 ), 15 );
         Spine = Box( "Lower spine", new( 0, 0, 43 ), new( 8.6f, 12, 8 ), 9, Hips, new( 0, 0, 39 ) );
         Chest = Box( "Ribcage", new( 0, 0, 53 ), new( 9.2f, 14, 11.6f ), 16, Spine, new( 0, 0, 47 ) );
@@ -103,12 +122,24 @@ public sealed class PlayerBody : Component
     {
         var part = new GameObject( true, name ) { Parent = GameObject };
         part.LocalPosition = center;
+        if ( visualOnly )
+        {
+            // The outfit builder needs segment references, but no client physics.
+            var replica = part.Components.Create<Rigidbody>( false );
+            parts.Add( replica );
+            return replica;
+        }
         var shape = part.Components.Create<BoxCollider>();
         shape.Scale = size;
         shape.Friction = name == "Boot" ? 0.42f : 0.25f;
         var body = part.Components.Create<Rigidbody>();
         body.MassOverride = mass;
         body.AngularDamping = 2;
+        if ( name is "Pelvis" or "Ribcage" or "Upper arm" )
+        {
+            body.CollisionEventsEnabled = true;
+            part.Components.Create<WalkerContact>().Balance = GetComponent<PlayerBalance>();
+        }
         if ( name is "Boot" or "Shin" )
         {
             body.CollisionEventsEnabled = true;
@@ -168,6 +199,20 @@ public sealed class PlayerBody : Component
     }
 }
 
+
+// Keep ordinary wall contacts and self contacts out of player knockdowns.
+public sealed class WalkerContact : Component, Component.ICollisionListener
+{
+    public PlayerBalance Balance { get; set; }
+
+    public void OnCollisionStart( Collision hit )
+    {
+        var other = hit.Other.GameObject?.Parent;
+        if ( !other.IsValid() || other == GameObject.Parent || !Balance.IsValid() ) return;
+        if ( !other.GetComponent<PlayerBody>().IsValid() || MathF.Abs( hit.Contact.Normal.z ) > .7f ) return;
+        Balance.Bump( MathF.Abs( hit.Contact.NormalSpeed ) );
+    }
+}
 
 // Listen on the colliding limb so a boot strike is distinct from a torso hit.
 public sealed class LegContact : Component, Component.ICollisionListener

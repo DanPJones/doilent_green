@@ -20,7 +20,14 @@ public sealed class PlayerBalance : Component
     Vector3 previous, previousChest;
 
     [Property] public float TripSpeed { get; set; } = 61;
+    [Property, Range( 50, 180 )] public float PlayerImpactSpeed { get; set; } = 84;
     float strike;
+
+    // Use the strongest contact this tick rather than adding every limb hit.
+    internal void Bump( float closingSpeed )
+    {
+        strike = Max( strike, TripSpeed * closingSpeed / PlayerImpactSpeed );
+    }
     Vector3 approach;
 
     public void RecordStrike( Vector3 point, Vector3 normal )

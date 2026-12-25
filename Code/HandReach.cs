@@ -79,7 +79,7 @@ public sealed partial class PhysicalHand
         float side = lateral * PI / 180;
         var dir = yaw * (Rotation.FromPitch( pitch ).Forward * Cos( side ) + Vector3.Left * Sin( side ));
         float distance = depth;
-        if ( Controlling && !manualDepth && settings.DepthAssist > 0 && !slot.Constrains( held ) )
+        if ( Controlling && !manualDepth && Held is not BodyGrip && settings.DepthAssist > 0 && !slot.Constrains( held ) )
         {
             var hit = settings.Scene.Trace.Ray( Shoulder, Shoulder + dir * (MaxReach + 3) )
                 .IgnoreGameObjectHierarchy( GameObject ).Run();

@@ -3,7 +3,7 @@ using Sandbox;
 // Standalone fixtures for the movement lab. Spawn once for the local walker.
 internal static class InteractionSamples
 {
-    public static void Build()
+    public static List<GameObject> Build()
     {
         Box( "Test table", new( 54, -62, 32 ), new( 28, 64, 3 ), new( .36f, .28f, .22f ) );
         foreach ( int x in new[] { 44, 64 } )
@@ -13,8 +13,8 @@ internal static class InteractionSamples
         carton.AutomaticSupport = true;
         carton.SecondaryOffset = new( -6, 5, 1 );
         carton.ForwardPosition = new( 18, 3, -6 );
-        Box( "Table sample", new( 48, -47, 38 ), new( 6, 6, 9 ), new( .15f, .68f, .75f ), new Vector3( -3, 0, 2 ) );
-        Box( "Floor sample", new( 19, -39, 7 ), new( 10, 10, 14 ), new( .67f, .87f, .26f ), new Vector3( -5, 0, 3 ) );
+        var sample = Box( "Table sample", new( 48, -47, 38 ), new( 6, 6, 9 ), new( .15f, .68f, .75f ), new Vector3( -3, 0, 2 ) );
+        var floor = Box( "Floor sample", new( 19, -39, 7 ), new( 10, 10, 14 ), new( .67f, .87f, .26f ), new Vector3( -5, 0, 3 ) );
 
         // From spawn, face forward with the light on the right and cell on the left.
         Box( "Worktop", new( 68, 48, 32 ), new( 26, 60, 3 ), new( .31f, .32f, .34f ) );
@@ -35,11 +35,13 @@ internal static class InteractionSamples
         socket.Offset = new( -8, 1, 0 );
         var cell = Box( "Battery", new( 62, 45, 36 ), new( 4, 4, 5 ), new( .85f, .16f, .12f ), new Vector3( -2, 0, 2 ) );
         cell.Connector = "cell";
+        return new() { carton.GameObject, sample.GameObject, floor.GameObject,
+            bar.GameObject, light.GameObject, cell.GameObject };
     }
 
     static Grabbable Box( string name, Vector3 position, Vector3 size, Color color, Vector3? grip = null )
     {
-        var obj = new GameObject( true, name ) { WorldPosition = position };
+        var obj = new GameObject( true, name ) { WorldPosition = position, NetworkMode = NetworkMode.Never };
         var mesh = new GameObject( true, "Mesh" ) { Parent = obj };
         var renderer = mesh.Components.Create<ModelRenderer>();
         renderer.Model = Model.Load( "models/dev/box.vmdl" );

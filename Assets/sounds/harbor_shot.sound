@@ -1,0 +1,11 @@
+{
+  "UI": false,
+  "Volume": "0.18",
+  "Pitch": "1",
+  "Decibels": 70,
+  "Sounds": [
+    "sounds/harbor_shot.vsnd"
+  ],
+  "DistanceAttenuation": true,
+  "Distance": 1200
+}

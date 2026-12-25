@@ -47,6 +47,25 @@ internal sealed class Tailor
         }
     }
 
+    // Extrude a convex side profile ordered counterclockwise in the X/Z plane.
+    public void Profile( Color tint, float center, float halfWidth, params Vector2[] outline )
+    {
+        Vector3 Point( int index, float side ) => new( outline[index].x, center + side, outline[index].y );
+        for ( int i = 0; i < outline.Length; i++ )
+        {
+            int j = (i + 1) % outline.Length;
+            var a = Point( i, -halfWidth );
+            var b = Point( j, -halfWidth );
+            var c = Point( j, halfWidth );
+            var d = Point( i, halfWidth );
+            Triangle( tint, a, d, c );
+            Triangle( tint, a, c, b );
+            if ( i == 0 || j == 0 ) continue;
+            Triangle( tint, Point( 0, -halfWidth ), a, b );
+            Triangle( tint, Point( 0, halfWidth ), c, d );
+        }
+    }
+
     void Triangle( Color cloth, Vector3 a, Vector3 b, Vector3 c )
     {
         if ( !batches.TryGetValue( cloth, out var vertices ) )
@@ -60,6 +79,11 @@ internal sealed class Tailor
 
     public void Attach( Rigidbody part, string layer, float depth, float width, float offsetZ = 0, float heightScale = 1 )
     {
+        AttachTo( part.GameObject, layer, new Vector3( depth, width, heightScale ), offsetZ );
+    }
+
+    public void AttachTo( GameObject parent, string layer, Vector3 scale, float offsetZ = 0 )
+    {
         var material = Material.Load( "materials/dev/primary_white.vmat" );
         foreach ( var batch in batches )
         {
@@ -68,10 +92,10 @@ internal sealed class Tailor
             mesh.CreateVertexBuffer( vertices.Count, vertices );
             mesh.CreateIndexBuffer( vertices.Count, Enumerable.Range( 0, vertices.Count ).ToList() );
             mesh.Bounds = BBox.FromPoints( vertices.Select( v => v.Position ) );
-            var child = new GameObject( true, layer ) { Parent = part.GameObject };
+            var child = new GameObject( true, layer ) { Parent = parent };
             child.LocalPosition = Vector3.Up * offsetZ;
             child.LocalRotation = Rotation.Identity;
-            child.LocalScale = new Vector3( depth, width, heightScale );
+            child.LocalScale = scale;
             var renderer = child.Components.Create<ModelRenderer>();
             renderer.Model = Model.Builder.AddMesh( mesh ).Create();
             renderer.Tint = batch.Key;

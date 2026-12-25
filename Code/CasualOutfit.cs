@@ -91,9 +91,10 @@ internal sealed partial class WalkerOutfit
             new(4.41f,2.78f,2.52f), new(6.1f,3.02f,2.72f), new(7.9f,2.62f,2.46f) );
         cut.Round( navy * 1.14f, 16, new(-4.98f,1.93f,1.64f), new(-3.06f,2.04f,1.87f) );
         cut.Round( button, 8, new(-4.2f,.18f,.14f,0,s*1.75f), new(-3.88f,.18f,.14f,0,s*1.75f) );
+        cut.Attach( limb.Forearm, "Sleeve and cuff", 1, 1 );
         cut.Tube( skin, new(-10,1.04f,.62f,.41f,-s*.34f), new(-9.4f,1.44f,.85f,.18f,-s*.27f),
             new(-7.8f,1.66f,.97f), new(-6.4f,1.53f,.99f), new(-4.6f,1.24f,1) );
         cut.Round( skin, 8, new(-8.17f,.42f,.43f,1.29f,-s*.82f), new(-6.7f,.68f,.63f,1.58f,-s*.36f), new(-5.8f,.37f,.41f,1.18f) );
-        cut.Attach( limb.Forearm, "Cuff and hand", 1, 1 );
+        cut.AttachTo( limb.Wrist, "Hand", Vector3.One, -limb.Wrist.LocalPosition.z );
     }
 }

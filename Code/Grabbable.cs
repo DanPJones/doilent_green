@@ -13,6 +13,9 @@ public class Grabbable : HandInteractable
     public Rotation SecondaryRotation => WorldRotation * SecondaryAngles.ToRotation();
     [Property] public string Connector { get; set; }
     internal ItemSocket Socket { get; set; }
+    [Property, Group( "Storage" )] public string StorageType { get; set; }
+    [Property, Group( "Storage" )] public Vector3 StorageOffset { get; set; }
+    [Property, Group( "Storage" )] public Angles StorageAngles { get; set; }
     internal Holster Storage { get; set; }
 
     internal void Attach( GameObject parent, Vector3 position, Rotation rotation )
@@ -46,8 +49,18 @@ public class Grabbable : HandInteractable
         return closest;
     }
 
-    public override bool CanGrip( PhysicalHand hand ) => !Storage.IsValid() ||
-        (!hand.IsLeft && Storage.GameObject == hand.GameObject && Storage.State == Holster.SlotState.Seated);
+    public override bool CanGrip( PhysicalHand hand )
+    {
+        if ( Socket.IsValid() && !Socket.AllowHandRemoval ) return false;
+        return !Storage.IsValid() || (Storage.CanReach( hand ) && Storage.State == Holster.SlotState.Seated);
+    }
+
+    public override bool KeepGrip( PhysicalHand hand, bool manual )
+    {
+        if ( !Storage.IsValid() || Storage.WornBy( hand ) ) return true;
+        // A moving wearer can pull a partly drawn item out of the thief's reach.
+        return Storage.Active && (hand.Palm - GripPoint).Length < 13;
+    }
 
     protected override void OnGrab( PhysicalHand hand )
     {
@@ -81,9 +94,13 @@ public class Grabbable : HandInteractable
     {
         if ( Socket.IsValid() ) return;
         if ( Storage.IsValid() && Storage.ReleaseGrip( this ) ) return;
-        var position = WorldPosition;
+        DropAt( hand, WorldPosition, Vector3.Zero );
+    }
+
+    internal void DropAt( PhysicalHand hand, Vector3 position, Vector3 extraVelocity )
+    {
         var rotation = WorldRotation;
-        var velocity = hand.Forearm.GetVelocityAtPoint( position );
+        var velocity = hand.Forearm.GetVelocityAtPoint( position ) + extraVelocity;
         var spin = hand.Forearm.AngularVelocity;
         GameObject.Parent = null;
         WorldPosition = position;

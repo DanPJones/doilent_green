@@ -14,15 +14,20 @@ public sealed partial class PhysicalHand
     float FollowStrength => IsLeft ? settings.LeftStrength : settings.FollowStrength;
     float HandDamping => IsLeft ? settings.LeftDamping : settings.HandDamping;
     public HandInteractable Held => Holding ? held : null;
-    public Rotation PalmRotation => Forearm.WorldRotation;
+    readonly GameObject wrist;
+    public Rotation PalmRotation => wrist.IsValid() ? wrist.WorldRotation : Forearm.WorldRotation;
     public Rotation DesiredRotation => lowerTarget;
     public bool Supporting { get; private set; }
-    float supportBlend, takeover;
+    float supportBlend, takeover, wristBlend;
+    Vector3 elbowDirection;
+    Rotation wristPose;
     Vector3 takeoverStart;
     Vector3 supportStart;
     public bool Paused { get; private set; }
     public Rigidbody Forearm { get; private set; }
-    public Vector3 PalmOffset => new( .3f, .45f * mirror, -7.4f );
+    Vector3 RestPalm => new( .3f, .45f * mirror, -7.4f );
+    Vector3 WristToPalm => RestPalm - wrist.LocalPosition;
+    public Vector3 PalmOffset => wrist.IsValid() ? wrist.LocalPosition + wrist.LocalRotation * WristToPalm : RestPalm;
     public Vector3 Palm => Forearm.WorldPosition + Forearm.WorldRotation * PalmOffset;
     public bool Controlling { get; private set; }
     public bool Holding => held.IsValid();
@@ -47,6 +52,7 @@ public sealed partial class PhysicalHand
         var side = rig.Sides[left ? 1 : 0];
         var forearm = side.Forearm;
         Forearm = forearm;
+        wrist = side.Wrist;
         shoulderJoint = side.Arm.GetComponent<BallJoint>();
         shoulderLimit = shoulderJoint.SwingLimit;
         elbowJoint = forearm.GetComponent<BallJoint>();
@@ -59,7 +65,8 @@ public sealed partial class PhysicalHand
         Follow = default;
         if ( !active ) gainX = gainY = 0;
         var behavior = IsLeft ? settings.LeftGrip : settings.RightGrip;
-        if ( Holding && (!held.Enabled || (behavior == GripBehavior.Hold && !grip)) ) Drop();
+        if ( Holding && held.RequiresHeldButton ) behavior = GripBehavior.Hold;
+        if ( Holding && (!held.Active || !held.KeepGrip( this, active ) || (behavior == GripBehavior.Hold && !grip)) ) Drop();
         Paused = !active && pause && Holding;
         if ( active && !Controlling )
         {
@@ -68,7 +75,7 @@ public sealed partial class PhysicalHand
                 takeoverStart = Palm - Shoulder;
                 takeover = 1;
             }
-            if ( !IsLeft ) slot.BeginReach( held );
+            slot.BeginReach( held );
             BeginControl( view );
         }
         Controlling = active;
@@ -89,9 +96,10 @@ public sealed partial class PhysicalHand
         {
             var item = Nearest( settings.GrabDistance );
             if ( item.IsValid() && item.TryGrip( this ) ) held = item;
+            if ( held is BodyGrip ) SetReach( Palm, view.yaw );
             if ( Holding ) return;
         }
-        if ( !IsLeft && Holding && slot.Move( held, look.pitch, carry < .1f ) )
+        if ( Holding && (held.MoveGrip( look, wheel ) || slot.Move( held, look.pitch, carry < .1f )) )
         {
             if ( Holding ) SetReach( held.GripPoint, view.yaw );
             return;
@@ -99,24 +107,45 @@ public sealed partial class PhysicalHand
         MoveReach( look, wheel, view, headYaw );
     }
 
-    internal void Forward( string binding, HandAction action )
+    internal void Forward( string binding, HandAction action, byte state )
     {
-        if ( !Holding ) return;
-        if ( Input.Pressed( binding ) ) held.Action( action, HandPhase.Pressed, 1 );
-        else if ( Input.Down( binding ) ) held.Action( action, HandPhase.Held, 1 );
-        else if ( Input.Released( binding ) ) held.Action( action, HandPhase.Released, 0 );
+        if ( state == 1 )
+        {
+            string label = Holding ? held.ActionLabel( action ) : "empty";
+            string message = $"{Input.GetButtonOrigin( binding )} / {binding} / {label}";
+            settings.DebugOverlay.ScreenText( new Vector2( 28, 140 ), message, 20, duration: 2 );
+            Sandbox.Internal.GlobalGameNamespace.Log.Info( message );
+            if ( Holding ) held.Action( action, HandPhase.Pressed, 1 );
+        }
+        else if ( !Holding ) return;
+        else if ( state == 2 ) held.Action( action, HandPhase.Held, 1 );
+        else if ( state == 3 ) held.Action( action, HandPhase.Released, 0 );
     }
 
     HandInteractable Nearest( float limit )
     {
         HandInteractable best = null;
+        float bestScore = float.MaxValue;
         var palm = Palm;
         foreach ( var item in settings.Scene.GetAllComponents<HandInteractable>() )
         {
-            if ( !item.Enabled || item.Owner?.Valid == true || !item.CanGrip( this ) ) continue;
-            float distance = (palm - item.ClosestGrabPoint( palm )).Length;
+            if ( !item.Active || item.Owner?.Valid == true || !item.CanGrip( this ) ) continue;
+            var contact = item.ClosestGrabPoint( palm );
+            float distance = (palm - contact).Length;
             if ( distance > limit ) continue;
-            limit = distance;
+            // A thin barrier should not let us grab a player or their gear through it.
+            var other = item is BodyGrip bodyGrip ? bodyGrip.Rig.GameObject :
+                item is Grabbable prop && prop.Storage.IsValid() ? prop.Storage.Wearer : null;
+            if ( other.IsValid() && other != GameObject && distance > .01f )
+            {
+                var trace = settings.Scene.Trace.Ray( palm, contact )
+                    .IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( other ).Run();
+                if ( trace.Hit || trace.StartedSolid ) continue;
+            }
+            // Prefer a small item over the larger body collider just behind it.
+            float score = distance + (item is BodyGrip ? 2.5f : 0);
+            if ( score >= bestScore ) continue;
+            bestScore = score;
             best = item;
         }
         return best;
@@ -134,6 +163,8 @@ public sealed partial class PhysicalHand
         Paused = Controlling = false;
         Supporting = false;
         Blend = carry = takeover = supportBlend = 0;
+        wristBlend = 0;
+        if ( wrist.IsValid() ) wrist.LocalRotation = Rotation.Identity;
         AllowFold( false );
     }
 
@@ -160,14 +191,27 @@ public sealed partial class PhysicalHand
         Blend += System.Math.Clamp( (Controlling || Holding || assisting ? 1 : 0) - Blend, -delta, delta );
         if ( !Holding ) carry = 0;
         AllowFold( Controlling || Holding || assisting || Blend > .05f );
+        var pose = Holding ? held.WristRotation : null;
+        if ( wrist.IsValid() && (pose.HasValue || wristBlend > 0) )
+        {
+            if ( pose.HasValue )
+            {
+                wristPose = pose.Value;
+                elbowDirection = held.ElbowDirection.Normal;
+            }
+            wristBlend += System.Math.Clamp( (pose.HasValue ? 1 : 0) - wristBlend, -9 * Time.Delta, 12 * Time.Delta );
+            wrist.LocalRotation = Rotation.Slerp( Rotation.Identity, Forearm.WorldRotation.Inverse * wristPose, wristBlend );
+        }
         if ( !Controlling && !Holding && !assisting ) return; // Fade the last pose back into walking.
         carry += System.Math.Clamp( (Controlling || Paused ? 0 : 1) - carry, -delta, delta );
 
         // Solve in world space from the physical shoulder. The elbow folds back
         // and out. Restore normal extension as the hand comes forward.
         var shoulder = Shoulder;
-        var target = Controlling || Paused ? ReachTarget( yaw ) : Desired;
-        if ( Holding )
+        // A player grip leaves the arm under mouse control, including reach depth.
+        bool pulling = Held is BodyGrip;
+        var target = Controlling || Paused || pulling ? ReachTarget( yaw ) : Desired;
+        if ( Holding && !pulling )
         {
             if ( slot.Constrains( held ) || held is not Grabbable ) target = held.GripPoint;
             else target = Vector3.Lerp( target, held.CarryTarget( shoulder, view ), carry );
@@ -185,13 +229,19 @@ public sealed partial class PhysicalHand
             target = Vector3.Lerp( target, shoulder + takeoverStart, takeover );
         }
         else takeover = 0;
-        var line = target - shoulder;
-        float length = System.Math.Clamp( line.Length, MinReach, MaxReach );
+        // As the glove folds, solve to the cuff instead of counting the hand
+        // as straight forearm length. Keep the force target at the palm.
+        var offset = wristBlend > 0 ? wristPose * WristToPalm * wristBlend : Vector3.Zero;
+        float bendLength = wristBlend > 0 ? -WristToPalm.z * wristBlend : 0;
+        var line = target - offset - shoulder;
+        float length = System.Math.Clamp( line.Length, MinReach, MaxReach - bendLength );
         var direction = line.Normal;
-        Desired = shoulder + direction * length;
+        Desired = shoulder + direction * length + offset;
         var pole = yaw * Vector3.Lerp( new( 0, -.55f * mirror, -1 ), new( -1, -.52f * mirror, 0 ), Max( 0, -direction.z ) );
+        pole = Vector3.Lerp( pole, elbowDirection, wristBlend );
         var bend = (pole - direction * pole.Dot( direction )).Normal;
-        const float upper = 12.5f, lower = 13.9f;
+        const float upper = 12.5f;
+        float lower = 13.9f - bendLength;
         float along = (length * length + upper * upper - lower * lower) / (2 * length);
         var elbow = direction * along + bend * Sqrt( Max( 0, upper * upper - along * along ) );
         var forearm = direction * length - elbow;
@@ -200,7 +250,7 @@ public sealed partial class PhysicalHand
 
         if ( assisting )
         {
-            // The wrist is part of the forearm. Use only twist about its axis.
+            // Ordinary support still uses forearm twist.
             var local = lowerTarget.Inverse * support.SecondaryRotation.Forward;
             float twist = System.Math.Clamp( Atan2( local.y, local.x ) * 180 / PI, -28, 28 );
             lowerTarget *= Rotation.FromYaw( twist * supportBlend );

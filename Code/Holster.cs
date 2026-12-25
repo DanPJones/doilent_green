@@ -2,15 +2,30 @@ using Sandbox;
 
 public sealed class Holster : Component
 {
-    [Property] public Vector3 Offset { get; set; } = new( 5, -11.5f, -3 );
-    [Property] public Angles RotationOffset { get; set; } = new( 0, -8, 0 );
+    // Pelvis space: +X is forward, +Y is the wearer's left. The pistol
+    // origin is the grip, so its holder sits farther around toward the buckle.
+    [Property] public Vector3 Offset { get; set; } = new( 4.45f, -5.35f, 2.7f );
+    [Property] public Angles RotationOffset { get; set; } = new( 0, 69, 0 );
     [Property] public Grabbable Item { get; set; }
-    [Property] public Vector3 DrawOffset { get; set; } = new( .5f, -.5f, 7.5f );
+    [Property] public Vector3 DrawOffset { get; set; } = new( 1.5f, -.5f, 7.5f );
     [Property, Range( .25f, 3 )] public float ExtractionSensitivity { get; set; } = 1;
     [Property, Range( 5, 90 )] public float MouseTravel { get; set; } = 34;
     [Property, Range( 0, .7f )] public float Retention { get; set; } = .4f;
     [Property, Range( 2, 9 )] public float InsertionRadius { get; set; } = 5;
     [Property, Range( 0, 1 )] public float AlignmentAssist { get; set; } = .65f;
+
+    [Property] public string Accepts { get; set; }
+    [Property] public bool LeftHand { get; set; }
+    [Property] public bool SpawnPouches { get; set; } = true;
+    [Property] public Vector3 FirstPouch { get; set; } = new( 4.15f, 4.85f, 1.65f );
+    [Property] public Vector3 SecondPouch { get; set; } = new( 5.15f, 2.35f, 1.65f );
+    [Property] public List<Holster> ExtraSlots { get; set; } = new();
+    readonly List<Holster> slots = new();
+    public IEnumerable<Holster> Slots => slots;
+    GameObject wearer;
+    internal GameObject Wearer => wearer;
+    Vector3 lastGrip;
+    Grabbable lastReleased;
 
     public enum SlotState { Seated, Drawing, Returning, Empty, Inserting }
     public SlotState State { get; private set; }
@@ -22,51 +37,119 @@ public sealed class Holster : Component
     Rotation entryRotation;
     bool seatedWithGrip, insertionArmed;
     float stroke;
-    public Vector3 LocalGrip( float progress ) => Offset + DrawOffset * progress + RotationOffset.ToRotation() * Item.GripOffset;
-    public Vector3 Opening => pelvis.WorldPosition + pelvis.WorldRotation * LocalGrip( 1 );
-    public bool Constrains( HandInteractable held ) => Item.IsValid() && held == Item && State != SlotState.Empty;
+    Rotation Pose( Grabbable item ) => RotationOffset.ToRotation() * item.StorageAngles.ToRotation();
+    Vector3 Seat( Grabbable item ) => Offset + RotationOffset.ToRotation() * item.StorageOffset;
+    Vector3 Grip( Grabbable item ) => Seat( item ) + Pose( item ) * item.GripOffset;
+    Vector3 Entrance( Vector3 grip ) => pelvis.WorldPosition + pelvis.WorldRotation * (grip + DrawOffset);
+    public Vector3 Opening => Entrance( Item.IsValid() ? Grip( Item ) : lastGrip );
+    public bool Constrains( HandInteractable held ) => held is Grabbable g && g.Storage.IsValid();
+    internal bool WornBy( PhysicalHand hand ) => hand.GameObject == Wearer;
+    public bool CanReach( PhysicalHand hand ) => Active && (!WornBy( hand ) || hand.IsLeft == LeftHand);
 
     public void Mount( Rigidbody hips )
     {
-        if ( !Item.IsValid() ) Item = Placeholder();
-        pelvis = hips;
-        Item.Storage = this;
-        Item.Attach( hips.GameObject, Offset, RotationOffset.ToRotation() );
+        if ( !Item.IsValid() ) Item = BeltProps.Pistol();
+        Register( this, hips );
+        foreach ( var extra in ExtraSlots )
+            if ( extra.IsValid() && !slots.Contains( extra ) ) Register( extra, hips );
+        if ( !SpawnPouches ) return;
+        for ( int i = 0; i < 2; i++ )
+        {
+            var pouch = new GameObject( true, $"Pouch {i+1}" ) { Parent = GameObject };
+            var slot = pouch.Components.Create<Holster>();
+            slot.SpawnPouches = false;
+            slot.LeftHand = true;
+            slot.Offset = i == 0 ? FirstPouch : SecondPouch;
+            slot.RotationOffset = new( 0, i == 0 ? -63 : -79, 0 );
+            slot.DrawOffset = new( 1.25f, .5f, 6 );
+            slot.MouseTravel = 24;
+            slot.Item = BeltProps.Magazine( i );
+            Register( slot, hips );
+        }
+    }
 
-        var strap = new GameObject( true, "Belt holder" ) { Parent = hips.GameObject };
-        strap.LocalPosition = Offset + RotationOffset.ToRotation() * new Vector3( 0, 1.5f, -1.5f );
+    void Register( Holster slot, Rigidbody hips )
+    {
+        slots.Add( slot );
+        slot.wearer = GameObject;
+        slot.pelvis = hips;
+        slot.Setup();
+    }
+
+    void Setup()
+    {
+        lastGrip = Offset;
+        if ( Item.IsValid() )
+        {
+            if ( string.IsNullOrEmpty( Accepts ) ) Accepts = Item.StorageType;
+            Item.Storage = this;
+            Item.Attach( pelvis.GameObject, Seat( Item ), Pose( Item ) );
+        }
+        else
+        {
+            State = SlotState.Empty;
+            stroke = Progress = 1;
+        }
+
+        var strap = new GameObject( true, "Belt holder" ) { Parent = pelvis.GameObject };
+        strap.LocalPosition = Offset + RotationOffset.ToRotation() * (LeftHand ? new Vector3( 0, 0, -.8f ) : new Vector3( 2.45f, 0, -2.65f ));
         strap.LocalRotation = RotationOffset.ToRotation();
         var leather = new Color( .18f, .105f, .065f );
-        Block( strap, new( 5, 5, 2.3f ), leather );
+        Block( strap, LeftHand ? new( 2.35f, 1.85f, 3 ) : new( 3.55f, 2.4f, 4.8f ), leather );
 
         // Connect the holder to the belt even when its offset is adjusted.
-        var loop = new GameObject( true, "Belt loop" ) { Parent = hips.GameObject };
-        var belt = new Vector3( 2.3f, -5.4f, 2.5f );
+        var loop = new GameObject( true, "Belt loop" ) { Parent = pelvis.GameObject };
+        // Project each holder onto the jeans' elliptical waistband.
+        var center = strap.LocalPosition.WithZ( 0 );
+        var radius = new Vector3( center.x / 4.45f, center.y / 6.8f, 0 ).Length;
+        var belt = (center / System.MathF.Max( radius, .01f )).WithZ( 2.5f );
         var delta = strap.LocalPosition - belt;
         loop.LocalPosition = belt + delta * .5f;
         loop.LocalRotation = Rotation.FromToRotation( Vector3.Down, delta.Normal );
-        Block( loop, new( 3.4f, 1.15f, delta.Length ), leather );
+        Block( loop, new( .85f, .85f, delta.Length ), leather );
     }
 
-    public void BeginReach( HandInteractable held ) => insertionArmed = Item.IsValid() && held == Item;
+    public void BeginReach( HandInteractable held )
+    {
+        foreach ( var slot in slots )
+            if ( slot.IsValid() && slot.lastReleased == held ) slot.insertionArmed = true;
+    }
 
-    // RMB alone only grips. Travel is signed mouse displacement, never elapsed time.
     public bool Move( HandInteractable held, float pull, bool canInsert )
     {
-        if ( !Item.IsValid() || held != Item ) return false;
-        if ( State == SlotState.Empty )
+        if ( held is not Grabbable part ) return false;
+        if ( part.Storage.IsValid() ) return part.Storage.Travel( pull );
+        Holster nearest = null;
+        float best = float.MaxValue;
+        foreach ( var slot in slots )
         {
-            // Re-enter hand control or clear the opening before starting another insertion.
-            float distance = (Item.GripPoint - Opening).Length;
-            if ( distance > InsertionRadius + 1 ) insertionArmed = true;
-            if ( !canInsert || !insertionArmed || pull >= 0 || distance > InsertionRadius ) return false;
-            State = SlotState.Inserting;
-            Item.Storage = this;
-            var inverse = pelvis.WorldRotation.Inverse;
-            entryOffset = inverse * (Item.WorldPosition - pelvis.WorldPosition) - Offset - DrawOffset;
-            entryRotation = inverse * Item.WorldRotation;
-            Item.Attach( pelvis.GameObject, Offset + DrawOffset + entryOffset, entryRotation );
+            if ( !slot.IsValid() || !slot.Enabled || slot.State != SlotState.Empty || !slot.CanReach( part.Owner ) ) continue;
+            if ( string.IsNullOrEmpty( slot.Accepts ) ? slot.lastReleased != part : slot.Accepts != part.StorageType ) continue;
+            float distance = (part.GripPoint - slot.Entrance( slot.Grip( part ) )).Length;
+            if ( distance > slot.InsertionRadius + 1 ) slot.insertionArmed = true;
+            if ( !slot.insertionArmed && slot.lastReleased == part ) continue;
+            if ( distance > slot.InsertionRadius || distance >= best ) continue;
+            best = distance;
+            nearest = slot;
         }
+        if ( !canInsert || pull >= 0 || !nearest.IsValid() ) return false;
+        nearest.StartInsertion( part );
+        return nearest.Travel( pull );
+    }
+
+    void StartInsertion( Grabbable part )
+    {
+        State = SlotState.Inserting;
+        Item = part;
+        Item.Storage = this;
+        var inverse = pelvis.WorldRotation.Inverse;
+        entryOffset = inverse * (Item.WorldPosition - pelvis.WorldPosition) - Seat( Item ) - DrawOffset;
+        entryRotation = inverse * Item.WorldRotation;
+        Item.Attach( pelvis.GameObject, Seat( Item ) + DrawOffset + entryOffset, entryRotation );
+    }
+
+    bool Travel( float pull )
+    {
         // Once seated, ignore hand jitter until the player releases the grip.
         if ( seatedWithGrip || State == SlotState.Returning ) return true;
         stroke = System.Math.Clamp( stroke + pull * ExtractionSensitivity / MouseTravel, 0, 1 );
@@ -77,9 +160,9 @@ public sealed class Holster : Component
         if ( Progress >= 1 )
         {
             bool draw = State != SlotState.Inserting;
-            Free();
-            Item.Carry( Item.Owner );
-            if ( draw ) Extracted?.Invoke( Item );
+            var part = Free();
+            part.Carry( part.Owner );
+            if ( draw ) Extracted?.Invoke( part );
         }
         else if ( Progress <= 0 )
         {
@@ -96,31 +179,35 @@ public sealed class Holster : Component
     {
         float residual = State == SlotState.Inserting
             ? System.MathF.Pow( Progress, 1 + 8 * AlignmentAssist ) : 0;
-        Item.LocalPosition = Offset + DrawOffset * Progress + entryOffset * residual;
+        Item.LocalPosition = Seat( Item ) + DrawOffset * Progress + entryOffset * residual;
         Item.LocalRotation = State == SlotState.Inserting
-            ? Rotation.Slerp( RotationOffset.ToRotation(), entryRotation, residual )
-            : RotationOffset.ToRotation();
+            ? Rotation.Slerp( Pose( Item ), entryRotation, residual )
+            : Pose( Item );
     }
 
-    void Free()
+    Grabbable Free()
     {
         insertionArmed = false;
+        lastGrip = Grip( Item );
+        lastReleased = Item;
         Item.Storage = null;
+        Item = null;
         State = SlotState.Empty;
         stroke = Progress = 1;
+        return lastReleased;
     }
 
     public bool CancelInsertion( HandInteractable held )
     {
-        if ( !Constrains( held ) || State != SlotState.Inserting ) return false;
-        Free();
-        Item.Carry( Item.Owner );
+        if ( held is not Grabbable part || !part.Storage.IsValid() || part.Storage.State != SlotState.Inserting ) return false;
+        part.Storage.Free();
+        part.Carry( part.Owner );
         return true;
     }
 
     internal bool ReleaseGrip( Grabbable item )
     {
-        if ( !Constrains( item ) ) return false;
+        if ( Item != item ) return false;
         if ( State == SlotState.Inserting )
         {
             Free();
@@ -145,21 +232,6 @@ public sealed class Holster : Component
         Progress = System.MathF.Max( 0, Progress - Time.Delta * 5 );
         ApplyPath();
         if ( Progress == 0 ) State = SlotState.Seated;
-    }
-
-    static Grabbable Placeholder()
-    {
-        var obj = new GameObject( true, "Orange block" );
-        var size = new Vector3( 4, 3, 7 );
-        Block( obj, size, new( 1, .35f, .055f ) );
-        var box = obj.Components.Create<BoxCollider>( false );
-        box.Scale = size;
-        var body = obj.Components.Create<Rigidbody>( false );
-        body.MassOverride = 1;
-        var item = obj.Components.Create<Grabbable>();
-        item.Body = body;
-        item.GripOffset = new( 0, -1.45f, -.75f );
-        return item;
     }
 
     static void Block( GameObject parent, Vector3 size, Color tint )

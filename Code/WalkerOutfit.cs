@@ -19,6 +19,12 @@ internal sealed partial class WalkerOutfit( PlayerBody rig )
 
     public void Dress()
     {
+        foreach ( var limb in rig.Sides )
+        {
+            limb.Wrist = new GameObject( true, "Wrist" ) { Parent = limb.Forearm.GameObject };
+            limb.Wrist.LocalPosition = Vector3.Down * (Overcoat ? 4.2f : 4.8f);
+            limb.Wrist.LocalRotation = Rotation.Identity;
+        }
         if ( Overcoat ) WinterOutfit();
         else ShirtAndJeans();
         if ( Balaclava ) Face( rig.Head );
@@ -113,9 +119,10 @@ internal sealed partial class WalkerOutfit( PlayerBody rig )
             cut.Panel( patch, new(-3.8f,-1.4f,3), new(-3.8f,1.4f,3), new(-3.7f,.7f,1.8f), new(-3.7f,-.7f,1.8f) );
         }
         cut.Tube( leather, new(-4.6f,2.7f,2.55f), new(-3.8f,2.75f,2.6f) );
+        cut.Attach( limb.Forearm, "Sleeve and cuff", .74f, .70f );
         cut.Tube( leather, new(-10,1.7f,1.15f,.4f), new(-8.7f,2.4f,1.8f), new(-6.5f,2.5f,1.85f), new(-4,1.95f,1.65f) );
         cut.Tube( leather, new(-8,1,1,1.55f,-side), new(-6.1f,1.25f,1.1f,1.9f,-side), new(-5,1,1,1.2f,-side) );
-        cut.Attach( limb.Forearm, "Cuff and glove", .74f, .70f );
+        cut.AttachTo( limb.Wrist, "Glove", new Vector3( .74f, .70f, 1 ), -limb.Wrist.LocalPosition.z );
     }
 
     void Face( Rigidbody head )

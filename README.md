@@ -2,7 +2,7 @@
 
 Open player_prototype.sbproj and play scenes/basic_example.scene. Click the viewport, move with WASD and look with the mouse. You start in first person. Press C to cycle through first person, rear view and front-left view. Hold Shift while moving forward or diagonally forward to sprint. Combined input is limited to one movement direction at full speed. G delivers a test impulse to the chest. The Physical Walker object builds its body when play begins.
 
-The First Person Fov setting on Walking defaults to 96 degrees horizontally. During a fall the camera follows the physical head, including roll. The two third-person views retain the scene camera settings.
+The First Person Fov setting on Walking defaults to 112 degrees horizontally. During a fall the camera follows the physical head, including roll. The two third-person views retain the scene camera settings.
 
 ## Hand control
 
@@ -13,8 +13,22 @@ Start a fresh Play session in basic_example. Physical Walker has the required co
 - Hold F to reach and hold RMB to grip. Keep RMB held when releasing F to carry. Release RMB to drop.
 - With the left hand, hold Q and click LMB once to grip. Release Q and LMB in either order to carry. Hold Q again to reposition, then click LMB to drop. A miss needs another click.
 - Outside left control, a fresh LMB press performs the right object's primary action even while the left hand carries something. Switching hands never reuses a held click. R is unassigned.
-- For the orange hip block, steer down and slightly right and retract a couple of wheel steps if needed. Grip, then pull down to draw. Releasing F or RMB before full extraction returns it. To store the free block, bring it to the opening and push the mouse up. Release F after seating. Releasing F during insertion resumes carrying, while releasing RMB midway drops it.
+- For the Harbor 92 prop, steer down and slightly right and retract a couple of wheel steps if needed. Grip, then pull down to draw. Releasing F or RMB before full extraction returns it. To store the pistol, bring it to the opening and push the mouse up. Release F after seating. Releasing F during insertion resumes carrying, while releasing RMB midway drops it.
 - Releasing the last hand key returns the view by default. Any new look input interrupts the return. C cycles debug cameras outside hand control. The reach controls are designed for first person.
+
+### Belt props
+
+In multiplayer, either hand can draw an unclaimed item from another player's belt. Reach the item and pull down with the same controls as a normal draw. If you release early or the wearer moves out of reach, the item returns to their belt.
+
+Grab another player's torso or limbs with F and held RMB or Q and toggle LMB. Move the arm, scroll to change reach, or walk away to pull. The grip breaks when stretched too far. Player Body > Player grabs controls the force limit and break distance.
+
+Hold Q and reach down toward the front-left waistband. Click LMB near a marked magazine and pull down to draw it. Release Q to carry it. Use Q and another click to drop it. To store it, guide it near either empty pouch opening and push the mouse up. Release Q when seated. The gold stripes identify each magazine. The pistol starts with one installed and two spares on the front-left belt, opposite the front-right pistol grip. Their pickup counts live on MagazineProp for the current play session.
+
+Mouse4 (rear) sends AuxiliaryAction1 to drop the installed magazine. Keep RMB held and use Q to bring a spare within 8 units of the grip to snap it in. Mouse5 (front) sends AuxiliaryAction2 for the slide. Swap the two keyboard codes in ProjectSettings/Input.config to reverse them. The right-hand item has priority, followed by the left-hand item. The pistol starts with an empty chamber. Each magazine starts with 15 rounds.
+
+With the pistol drawn in the right hand, hold Q and hold LMB near the rear slide serrations. Pull the mouse down to full travel and release LMB to let the slide spring forward. Releasing Q also lets go. Other offhand grips still toggle. A partial stroke returns without feeding. A complete rack clears the chamber and feeds one round on closing if available. Mouse4 leaves the chamber intact. A fresh primary click fires one chambered round with a quiet sound and traces a debug hit. The last shot with an empty magazine locks the slide open. Mouse5 closes it and feeds if available. Show Debug displays slide travel, chamber and magazine state.
+
+On Physical Walker > Holster, Spawn Pouches creates the pair at First Pouch and Second Pouch, in pelvis coordinates. To add other storage, reference separate Holster components in Extra Slots. Choose Left Hand for offhand access. Match Accepts to the item's Storage Type. Storage Offset and Storage Angles fine-tune the prop relative to its slot. Show Debug on Hand Controller marks empty openings in cyan.
 
 ### Trying both hands
 
@@ -47,11 +61,11 @@ Enable Hand Controller > Show Debug to see the virtual cursor (+), inner dead zo
 
 Holster controls Offset, Rotation Offset and Draw Offset relative to the pelvis. Mouse Travel is the amount of vertical look input needed at unit Extraction Sensitivity. A higher sensitivity shortens the gesture. Retention increases resistance near the lip. Insertion Radius sets how close the grip must be. Alignment Assist blends the entry pose into the path. Extracted and Stored events fire on completion only.
 
-Leave Holster Item empty for the nonfunctional orange block or assign a Grabbable with a Rigidbody, Collider and visible mesh. Use a unit-scale root with the collider on the root and any mesh scaling on a child. Grip Offset and Grip Angles are local to the item. Forward Position locates the palm relative to the shoulder in view coordinates. Forward Rotation offsets the grip from the view. The attached item has collisions disabled while the physical arm stays active. Dropping restores physics and transfers the arm’s point velocity and spin.
+Leave Holster Item empty for the nonfunctional Harbor 92 or assign a Grabbable with a Rigidbody, Collider and visible mesh. Use a unit-scale root with the collider on the root and any mesh scaling on a child. Grip Offset and Grip Angles are local to the item. Forward Position locates the palm relative to the shoulder in view coordinates. Forward Rotation offsets the grip from the view. The attached item has collisions disabled while the physical arm stays active. Dropping restores physics and transfers the arm’s point velocity and spin.
 
 For two-handed items, enable Grabbable > Automatic Support and set Secondary Offset and Secondary Angles in item-local coordinates. Forward Position mirrors sideways for a left-hand carry. For attachments add Item Socket on the receiving Grabbable and match its Accepts text to the part's Connector. Offset and Orientation set the installed local pose. Tolerance defaults to 6 units measured from the part origin. The receiver must be in the right hand and the part manually held in the left.
 
-For contextual behavior derive from Grabbable and override Action. Primary uses Attack1, Auxiliary1 and Auxiliary2 use SlotPrev and SlotNext, and Adjust carries the signed wheel delta outside manual control. Button events report Pressed, Held and Released. Clean up persistent actions on release of the grip as well. A constrained control can derive directly from HandInteractable and supply its own grab and release behavior. HandInteractable.Owner now identifies the individual PhysicalHand.
+For contextual behavior derive from Grabbable and override Action. Primary uses Attack1, Auxiliary1 and Auxiliary2 use AuxiliaryAction1 and AuxiliaryAction2, and Adjust carries the signed wheel delta outside manual control. Button events report Pressed, Held and Released. Clean up persistent actions on release of the grip as well. A constrained control can derive directly from HandInteractable and supply its own grab and release behavior. HandInteractable.Owner now identifies the individual PhysicalHand.
 
 ## Try it
 

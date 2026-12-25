@@ -1,0 +1,11 @@
+{
+  "UI": false,
+  "Volume": "0.33",
+  "Pitch": "1",
+  "Decibels": 70,
+  "Sounds": [
+    "sounds/harbor_rack_back.vsnd"
+  ],
+  "DistanceAttenuation": true,
+  "Distance": 1200
+}

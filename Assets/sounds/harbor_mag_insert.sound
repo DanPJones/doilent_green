@@ -1,0 +1,11 @@
+{
+  "UI": false,
+  "Volume": "0.44",
+  "Pitch": "1",
+  "Decibels": 70,
+  "Sounds": [
+    "sounds/harbor_mag_insert.vsnd"
+  ],
+  "DistanceAttenuation": true,
+  "Distance": 1200
+}

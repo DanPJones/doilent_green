@@ -24,7 +24,8 @@ public sealed class Walking : Component
     [Property, Range( .4f, 1 )] public float StairSpeedScale { get; set; } = .62f;
     [Property, Range( 0, 5 )] public float WalkBounce { get; set; } = 1.8f;
     [Property, Range( 0, 5 )] public float JogBounce { get; set; } = 2.5f;
-    [Property, Range( 70, 120 )] public float FirstPersonFov { get; set; } = 96;
+    [Property, Range( 70, 120 )] public float FirstPersonFov { get; set; } = 112;
+    [Property, Range( 0, 3 )] public float FirstPersonEyeLift { get; set; } = 1.25f;
     float? sceneFov, sceneNear;
     float fallFollow;
     const float HeadPitchShare = .55f;
@@ -64,23 +65,37 @@ public sealed class Walking : Component
 
     protected override void OnStart()
     {
-        if ( IsProxy ) return;
+        if ( Networking.IsClient && !Networking.IsHost ) { GameObject.Enabled = false; return; }
+        GameObject.NetworkMode = NetworkMode.Never;
         Rig.Build();
-        if ( SpawnInteractionSamples ) InteractionSamples.Build();
+        if ( SpawnInteractionSamples ) Samples = InteractionSamples.Build();
         Hand.Initialize( Rig, Holster );
         Holster.Mount( Rig.Hips );
+        WalkerView.Collect( Nodes, Rig, Holster );
+        if ( !Guest ) LabSession.StartHost( this );
         focus = Rig.Chest.WorldPosition;
         eye = Rig.Head.WorldPosition;
     }
 
+    internal readonly List<GameObject> Nodes = new();
+    internal List<GameObject> Samples = new();
+    internal bool Guest;
+    WalkerInput controls;
+
     protected override void OnUpdate()
     {
-        if ( IsProxy ) return;
+        if ( IsProxy || Guest || !Rig.Hips.IsValid() ) return;
+        ApplyInput( WalkerInput.Read() );
+    }
+
+    internal void ApplyInput( WalkerInput input )
+    {
+        controls = input;
         if ( Hand.Right == null ) Hand.Initialize( Rig, Holster );
         bool wasActive = Hand.Controlling;
         bool allowed = !Balance.Down && Balance.Tipping == 0;
-        var look = Input.AnalogLook;
-        Hand.ReadInput( allowed, look, view, headYaw );
+        var look = input.Look;
+        Hand.ReadInput( allowed, input, view, headYaw );
         if ( !allowed ) { returning = false; headYaw = 0; }
         if ( Hand.Controlling && !wasActive )
         {
@@ -88,7 +103,7 @@ public sealed class Walking : Component
             returning = false;
         }
         if ( !Hand.Controlling && wasActive && allowed ) returning = Hand.ReturnCamera;
-        if ( !Hand.Controlling && Input.Pressed( "View" ) )
+        if ( !Hand.Controlling && input.View )
         {
             cameraMode = cameraMode switch
             {
@@ -104,9 +119,9 @@ public sealed class Walking : Component
             headYaw = System.Math.Clamp( headYaw + Hand.Follow.yaw, -Hand.MaxHeadYaw, Hand.MaxHeadYaw );
             view.pitch = System.Math.Clamp( view.pitch + Hand.Follow.pitch, -Hand.MaxHeadPitch, Hand.MaxHeadPitch );
         }
-        else if ( ThirdPerson && !Hand.Holding && Input.Down( "Attack2" ) )
+        else if ( ThirdPerson && !Hand.Holding && input.RightDown )
         {
-            orbit += Input.AnalogLook;
+            orbit += input.Look;
             orbit.pitch = System.Math.Clamp( orbit.pitch, -60 - view.pitch, 75 - view.pitch );
         }
         else
@@ -130,7 +145,7 @@ public sealed class Walking : Component
             }
         }
         view.pitch = System.Math.Clamp( view.pitch, -Hand.MaxHeadPitch, Hand.MaxHeadPitch );
-        shove |= Input.Pressed( "Drop" );
+        shove |= input.Shove;
     }
 
     void UpdateCrouch( bool duck, float floor )
@@ -155,8 +170,8 @@ public sealed class Walking : Component
         if ( !Rig.Spine.IsValid() || Hand.Right == null ) return;
         var pos = hips.WorldPosition;
         var yaw = Rotation.FromYaw( view.yaw );
-        var wish = yaw * Input.AnalogMove.WithZ( 0 );
-        bool run = Input.Down( "Run" );
+        var wish = yaw * controls.Move.WithZ( 0 );
+        bool run = controls.Sprint;
         // Preserve partial stick input, cap the combined WASD vector.
         if ( wish.LengthSquared > 1 ) wish = wish.Normal;
 
@@ -173,7 +188,7 @@ public sealed class Walking : Component
             shove = false;
         }
         var speed = hips.Velocity.WithZ( 0 );
-        UpdateCrouch( Input.Down( "Duck" ), support ? ground.EndPosition.z : pos.z - 35 + crouch * CrouchDepth );
+        UpdateCrouch( controls.Duck, support ? ground.EndPosition.z : pos.z - 35 + crouch * CrouchDepth );
         float lowered = crouch * CrouchDepth;
         bool canSprint = crouch == 0 && run && wish.Dot( yaw.Forward ) > .1f && support && Balance.Control > .85f;
         sprint += System.Math.Clamp( (canSprint ? 1 : 0) - sprint, -5 * Time.Delta, 3 * Time.Delta );
@@ -320,7 +335,7 @@ public sealed class Walking : Component
 
     protected override void OnPreRender()
     {
-        if ( IsProxy || !Rig.Chest.IsValid() ) return;
+        if ( IsProxy || Guest || !Rig.Chest.IsValid() ) return;
         bool showHead = ThirdPerson;
         if ( headVisible != showHead )
         {
@@ -329,12 +344,20 @@ public sealed class Walking : Component
             headVisible = showHead;
         }
 
-        var head = Rig.Head.WorldPosition;
         sceneFov ??= Scene.Camera.FieldOfView;
         sceneNear ??= Scene.Camera.ZNear;
         Scene.Camera.FieldOfView = ThirdPerson ? sceneFov.Value : FirstPersonFov;
         Scene.Camera.ZNear = ThirdPerson ? sceneNear.Value : 1;
 
+        var pose = CameraPose();
+        Scene.Camera.WorldPosition = pose.Position;
+        Scene.Camera.WorldRotation = pose.Rotation;
+    }
+
+    internal bool ExternalView => ThirdPerson;
+    internal Transform CameraPose()
+    {
+        var head = Rig.Head.WorldPosition;
         // Smooth stride motion while keeping the eyes close to the head during impacts.
         float verticalResponse = 20 - 6 * feet.Jog;
         eye = Vector3.Lerp( eye, head, 1 - Exp( -22 * Time.Delta ) )
@@ -352,16 +375,15 @@ public sealed class Walking : Component
         {
             var skull = Rig.Head.WorldRotation;
             var origin = Vector3.Lerp( eye, head, fallFollow );
-            var desired = origin + skull.Forward * 4.6f + skull.Up * PlayerBody.HeadScaleZ;
+            var desired = origin + skull.Forward * 4.6f + skull.Up * (PlayerBody.HeadScaleZ + FirstPersonEyeLift);
             var wall = Scene.Trace.Ray( head, desired ).Radius( 1.5f )
                 .IgnoreGameObjectHierarchy( GameObject ).Run();
-            Scene.Camera.WorldPosition = wall.StartedSolid ? head : wall.EndPosition;
+            var position = wall.StartedSolid ? head : wall.EndPosition;
             // The neck already supplies part of the look pitch. Add only the eye movement.
             // Keep mouse look responsive upright and follow all three axes when down.
             float eyePitch = view.pitch * (1 - HeadPitchShare) - RestPitch;
             var headView = skull * Rotation.FromPitch( eyePitch * (1 - fallFollow) );
-            Scene.Camera.WorldRotation = Rotation.Slerp( gaze.ToRotation(), headView, .22f + .78f * fallFollow );
-            return;
+            return new Transform( position, Rotation.Slerp( gaze.ToRotation(), headView, .22f + .78f * fallFollow ) );
         }
 
         // Offset only the camera so W still walks the character forward.
@@ -370,8 +392,7 @@ public sealed class Walking : Component
         var rotation = cameraAngles.ToRotation();
         var hit = Scene.Trace.Ray( focus, focus - rotation.Forward * 155 )
             .Radius( 4 ).IgnoreGameObjectHierarchy( GameObject ).Run();
-        Scene.Camera.WorldRotation = rotation;
-        Scene.Camera.WorldPosition = hit.EndPosition;
+        return new Transform( hit.EndPosition, rotation );
     }
 
 }
