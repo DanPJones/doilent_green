@@ -40,6 +40,13 @@ public sealed class PlayerBody : Component
     float previousGravity, previousDrag;
     bool? wasDown;
 
+    internal void Jump( float speed )
+    {
+        // Give every segment the same lift without wrenching the hip joints.
+        var kick = Vector3.Up * System.MathF.Max( 0, speed - Hips.Velocity.z );
+        foreach ( var part in parts ) part.ApplyImpulse( kick * part.Mass );
+    }
+
     public void UpdateFallPhysics( bool down, bool airborne, float tipping )
     {
         // Keep full weight on planted boots. Lighten the whole connected rig together.

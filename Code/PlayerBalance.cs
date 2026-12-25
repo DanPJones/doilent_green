@@ -8,11 +8,12 @@ public sealed class PlayerBalance : Component
     [Property] public float StumbleThreshold { get; set; } = 85;
     [Property] public float FallThreshold { get; set; } = 210;
     [Property] public float FallAngle { get; set; } = 52;
-    [Property] public float RecoveryDelay { get; set; } = 1.65f;
+    [Property, Range( 1, 6 )] public float StandUpTime { get; set; } = 3;
+    public float Rise { get; private set; }
     [Property, Range( 0, .6f )] public float TeeterTime { get; set; } = .34f;
     public float Tipping { get; private set; }
     public Vector3 FallDirection { get; private set; }
-    float teeter, settled;
+    float teeter, riseTime, startHeight;
 
     public bool Down { get; private set; }
     public float Control { get; private set; } = 1;
@@ -47,7 +48,7 @@ public sealed class PlayerBalance : Component
         strike = Max( strike, Abs( approach.Dot( normal ) ) );
     }
 
-    public void Step( PlayerBody rig, float height, bool supported, float targetHeight, float lowered )
+    public void Step( PlayerBody rig, float height, bool supported, float targetHeight, float lowered, bool stand )
     {
         float impact = strike;
         strike = 0;
@@ -63,13 +64,26 @@ public sealed class PlayerBalance : Component
         elapsed += Time.Delta;
         if ( Down )
         {
-            // A shoulder can still be rolling after the pelvis stops.
-            bool quiet = supported && v.Length < 44 && rig.Chest.Velocity.Length < 48 && rig.Head.Velocity.Length < 62;
-            settled = quiet ? settled + Time.Delta : 0;
-            if ( elapsed < RecoveryDelay || settled < .23f ) return;
-            Down = false;
-            elapsed = 0;
-            Control = 0;
+            // Only start from a grounded ragdoll. Let go early and the drives relax.
+            if ( !stand || !supported || (riseTime == 0 && (height > 24 || v.Length > 85)) )
+            {
+                riseTime = Rise = Control = 0;
+                return;
+            }
+            if ( riseTime == 0 ) startHeight = height;
+            riseTime += Time.Delta;
+            float t = Min( 1, riseTime / StandUpTime );
+            Rise = t * t * (3 - 2 * t);
+            Control = Rise;
+            float goal = startHeight + (targetHeight - startHeight) * Rise;
+            Support( rig, height, goal, targetHeight - goal );
+            if ( t >= 1 && height >= 29 && rig.Chest.WorldRotation.Up.z > .8f )
+            {
+                Down = false;
+                elapsed = riseTime = Rise = 0;
+                approach = Vector3.Zero;
+            }
+            return;
         }
 
         // A planted boot normally moves behind the hips briefly. Only count
@@ -101,7 +115,7 @@ public sealed class PlayerBalance : Component
             if ( (collapsing && starting) || upright < .3f || height < collapseHeight || !supported || teeter >= TeeterTime )
             {
                 Down = true;
-                teeter = settled = Tipping = elapsed = caught = Control = 0;
+                teeter = riseTime = Rise = Tipping = elapsed = caught = Control = 0;
                 return;
             }
             Tipping = Sin( .5f * PI * teeter / TeeterTime );
@@ -114,7 +128,13 @@ public sealed class PlayerBalance : Component
                 Control = Min( Control, .38f );
             Control = Min( 1, Control + Time.Delta * 1.6f );
         }
-        if ( !supported ) return;
+        if ( supported ) Support( rig, height, targetHeight, lowered );
+    }
+
+    void Support( PlayerBody rig, float height, float targetHeight, float lowered )
+    {
+        var hips = rig.Hips;
+        var v = hips.Velocity;
 
         // A finite spring supports the total mass through the pelvis.
         // During get-up the same spring lifts the still-connected limbs.

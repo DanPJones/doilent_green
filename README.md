@@ -2,6 +2,8 @@
 
 Open player_prototype.sbproj and play scenes/basic_example.scene. Click the viewport, move with WASD and look with the mouse. You start in first person. Press C to cycle through first person, rear view and front-left view. Hold Shift while moving forward or diagonally forward to sprint. Combined input is limited to one movement direction at full speed. G delivers a test impulse to the chest. The Physical Walker object builds its body when play begins.
 
+Hold Space to bend your knees, then release to jump. A tap gives a short hop. Walking > Charge Time defaults to 0.4 seconds and Jump Speed sets the fully charged launch speed. Ctrl remains a separate crouch.
+
 The First Person Fov setting on Walking defaults to 112 degrees horizontally. During a fall the camera follows the physical head, including roll. The two third-person views retain the scene camera settings.
 
 ## Hand control
@@ -85,7 +87,7 @@ Select Physical Walker and open Walking. Use C twice for a front-left view. Chan
 
 ## Falls
 
-Press G to test a shove. Player Balance → Teeter Time (0.34 seconds) controls the arms-out reaction before a fall. A severe tilt or loss of ground support during the reaction releases the ragdoll early. Recovery Delay (1.65 seconds) is the earliest get-up time. The head, chest and hips must also settle.
+Press G to test a shove. Player Balance → Teeter Time (0.34 seconds) controls the arms-out reaction before a fall. A severe tilt or loss of ground support during the reaction releases the ragdoll early. You stay down until you hold Space. Once grounded, hold continuously for about three seconds to stand. Releasing early relaxes the body again. Release Space after standing before charging a jump.
 
 Player Body → Falls → Fall Gravity (0.76) affects the character during a fall and while unsupported. Ragdoll Drag (0.25) scales angular damping, surface friction and ball joint friction while down. Lower values let the body slide and tumble farther.
 
@@ -99,7 +101,7 @@ Rest Elbow Bend (15 degrees) sets the resting arm curve. Forearm Lag (0.075 seco
 
 Walking controls speed, acceleration, braking and joint response. Max Speed and Sprint Speed set the input targets. Stair Speed Scale blends both toward 62% of walking speed on ascent. Impacts can still push the body faster. Step Height controls flat-ground clearance, with extra knee lift added for risers. Higher Joint Strength shortens the time the angular drives take to approach the requested pose.
 
-Player Balance controls vertical spring strength and damping. Trip Speed measures approach speed normal to a low obstacle. Stumble Threshold and Fall Threshold measure horizontal velocity change per physics tick at the chest or pelvis. Fall Angle measures torso tilt from vertical in degrees. Recovery Delay sets the minimum time in seconds before a get-up attempt.
+Player Balance controls vertical spring strength and damping. Trip Speed measures approach speed normal to a low obstacle. Stumble Threshold and Fall Threshold measure horizontal velocity change per physics tick at the chest or pelvis. Fall Angle measures torso tilt from vertical in degrees. Stand Up Time controls the duration of assisted recovery. Obstructions can delay standing.
 
 Player Body builds 14 boxes totaling 82 kg connected by 11 limited ball joints and two knee hinges. The knees fold forward on stairs and the heel lifts at the end of each forward stride. The lower spine and ribcage turn separately. Walking → Slouch sets the resting upper-body pitch target in degrees. The visible low-poly pieces follow those collision shapes. Boots and shins report contact through LegContact. Arm Swing Degrees controls the arm motion opposite each forward step. Each walker filters collisions between its own parts, including while fallen. Other bodies still collide with it. On stairs the hips use an average of nearby tread heights while the boots sample individual steps.
 

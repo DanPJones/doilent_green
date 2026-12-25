@@ -48,7 +48,7 @@ public sealed class LabSession : Component
             if ( guest.IsValid() )
             {
                 guest.Hand.Interrupt();
-                guest.ApplyInput( default );
+                guest.ClearInput();
                 guest.GameObject.Enabled = false;
             }
             peer = connection;
@@ -58,7 +58,7 @@ public sealed class LabSession : Component
             Log.Info( "Movement lab: second player connected" );
         }
         if ( peer != null && Time.Now - lastInput > .5f && guest.Rig.Hips.IsValid() )
-            guest.ApplyInput( default );
+            guest.ClearInput();
     }
 
     void CreateGuest()

@@ -8,6 +8,10 @@ public sealed class Walking : Component
     [Property, Range( 40, 190 )] public float MaxSpeed { get; set; } = 56;
     [Property, Range( 76, 190 )] public float SprintSpeed { get; set; } = 104;
     float sprint, crouch;
+    [Property, Group( "Jump" ), Range( 100, 260 )] public float JumpSpeed { get; set; } = 190;
+    [Property, Group( "Jump" ), Range( .15f, 1 )] public float ChargeTime { get; set; } = .4f;
+    float charge;
+    bool jumping, jumpPressed, waitForRelease;
     [Property, Group( "Crouch" ), Range( 6, 20 )] public float CrouchDepth { get; set; } = 18;
     [Property, Group( "Crouch" ), Range( 1, 6 )] public float CrouchTransition { get; set; } = 2.8f;
     [Property, Group( "Crouch" ), Range( 10, 50 )] public float CrouchSpeed { get; set; } = 26;
@@ -88,8 +92,16 @@ public sealed class Walking : Component
         ApplyInput( WalkerInput.Read() );
     }
 
+    internal void ClearInput()
+    {
+        charge = 0;
+        jumpPressed = false;
+        ApplyInput( default );
+    }
+
     internal void ApplyInput( WalkerInput input )
     {
+        if ( input.Jump && !controls.Jump && !Balance.Down && !jumping ) jumpPressed = true;
         controls = input;
         if ( Hand.Right == null ) Hand.Initialize( Rig, Holster );
         bool wasActive = Hand.Controlling;
@@ -148,10 +160,10 @@ public sealed class Walking : Component
         shove |= input.Shove;
     }
 
-    void UpdateCrouch( bool duck, float floor )
+    void UpdateCrouch( float amount, float floor )
     {
         if ( Balance.Down ) { crouch = 0; return; }
-        if ( !duck && crouch > 0 )
+        if ( amount < crouch )
         {
             // Include the path back from leaning forward as well as the upright head.
             var start = Rig.Head.WorldPosition;
@@ -160,7 +172,35 @@ public sealed class Walking : Component
             if ( hit.Hit || hit.StartedSolid ) return;
         }
         float step = CrouchTransition * Time.Delta;
-        crouch += System.Math.Clamp( (duck ? 1 : 0) - crouch, -step, step );
+        crouch += System.Math.Clamp( amount - crouch, -step, step );
+    }
+
+    void UpdateJump( ref bool support, float height )
+    {
+        // A floor trace can still reach the floor well into takeoff.
+        if ( Balance.Down ) jumping = false;
+        if ( jumping && support && Rig.Hips.Velocity.z <= 0 && height <= 38 ) jumping = false;
+        if ( jumping ) support = false;
+        bool pressed = jumpPressed;
+        jumpPressed = false;
+        if ( Balance.Down || Balance.Tipping > 0 || !support || height > 38 )
+        {
+            charge = 0;
+            waitForRelease = controls.Jump;
+            return;
+        }
+        if ( waitForRelease )
+        {
+            waitForRelease = controls.Jump;
+            return;
+        }
+        if ( pressed || controls.Jump ) charge = Min( 1, charge + Time.Delta / ChargeTime );
+        if ( controls.Jump || charge <= 0 ) return;
+
+        Rig.Jump( JumpSpeed * (.66f + .34f * charge) );
+        charge = 0;
+        jumping = true;
+        support = false;
     }
 
     protected override void OnFixedUpdate()
@@ -188,7 +228,8 @@ public sealed class Walking : Component
             shove = false;
         }
         var speed = hips.Velocity.WithZ( 0 );
-        UpdateCrouch( controls.Duck, support ? ground.EndPosition.z : pos.z - 35 + crouch * CrouchDepth );
+        UpdateJump( ref support, height );
+        UpdateCrouch( controls.Duck ? 1 : .55f * charge, support ? ground.EndPosition.z : pos.z - 35 + crouch * CrouchDepth );
         float lowered = crouch * CrouchDepth;
         bool canSprint = crouch == 0 && run && wish.Dot( yaw.Forward ) > .1f && support && Balance.Control > .85f;
         sprint += System.Math.Clamp( (canSprint ? 1 : 0) - sprint, -5 * Time.Delta, 3 * Time.Delta );
@@ -215,14 +256,15 @@ public sealed class Walking : Component
         float bounce = (WalkBounce + (JogBounce - WalkBounce) * feet.Jog) * Balance.Control;
         targetHeight += feet.Bounce * bounce;
         if ( lowered > 0 ) targetHeight = Max( 16, targetHeight - lowered );
-        Balance.Step( Rig, height, support, targetHeight, lowered );
+        Balance.Step( Rig, height, support, targetHeight, lowered, controls.Jump );
         float tip = Balance.Tipping;
-        Rig.UpdateFallPhysics( Balance.Down, !support, tip );
+        Rig.UpdateFallPhysics( Balance.Down && Balance.Rise == 0, !support, tip );
         if ( Balance.Down || tip > 0 ) Hand.Interrupt();
         else Hand.Step( Rig, yaw, gaze.ToRotation() );
         if ( Balance.Down )
         {
             shoulderTurn = armSwing = weightShift = forearmSwing = 0;
+            if ( Balance.Rise > 0 ) StandUp( yaw, Balance.Rise );
             return;
         }
 
@@ -318,6 +360,25 @@ public sealed class Walking : Component
         StabilizeHead( yaw, nod, chestTurn, chestRoll );
     }
 
+    void StandUp( Rotation yaw, float rise )
+    {
+        // Gather the knees, brace forward and straighten as the pelvis rises.
+        float drive = .12f + .88f * rise;
+        float fold = 58 * (1 - rise);
+        Pose( Rig.Hips, yaw, drive );
+        Pose( Rig.Spine, yaw * Rotation.FromPitch( fold * .3f ), drive );
+        Pose( Rig.Chest, yaw * Rotation.FromPitch( fold * .6f ), drive );
+        Pose( Rig.Head, yaw, drive );
+        foreach ( var side in Rig.Sides )
+        {
+            Pose( side.Thigh, yaw * Rotation.FromPitch( -fold ), drive );
+            Pose( side.Shin, yaw * Rotation.FromPitch( fold ), drive );
+            Pose( side.Foot, yaw, drive );
+            Pose( side.Arm, yaw * Rotation.FromPitch( -fold ), drive );
+            Pose( side.Forearm, yaw * Rotation.FromPitch( -fold - 15 ), drive );
+        }
+    }
+
     void StabilizeHead( Rotation yaw, float nod, float turn, float roll )
     {
         // World-space aim cancels most of the stride, leaving a little follow-through.
@@ -369,7 +430,7 @@ public sealed class Walking : Component
         float z = focus.z + (target.z - focus.z) * (1 - Exp( -vertical * Time.Delta ));
         focus = Vector3.Lerp( focus, target, 1 - Exp( -14 * Time.Delta ) ).WithZ( z );
         // Ease into the tumble even if balance is lost while looking up or down.
-        float targetFollow = Balance.Down ? 1 : 1 - Balance.Control;
+        float targetFollow = 1 - Balance.Control;
         fallFollow += System.Math.Clamp( targetFollow - fallFollow, -4 * Time.Delta, 10 * Time.Delta );
         if ( !ThirdPerson )
         {
